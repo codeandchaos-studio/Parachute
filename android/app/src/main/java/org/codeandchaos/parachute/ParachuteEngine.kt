@@ -901,7 +901,7 @@ class ParachuteEngine(
         }
 
         return JSONObject().apply {
-            put("version", "1.0.0"); put("platform", "android"); put("portableMode", false)
+            put("version", "1.0.1"); put("platform", "android"); put("portableMode", false)
             put("localIp", ip); put("allIps", JSONArray().put(ip)); put("fingerprint", fingerprint)
             put("serverRunning", serverSocket != null && serverError == null)
             if (serverError != null) put("serverError", serverError)

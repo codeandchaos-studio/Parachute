@@ -12,14 +12,14 @@
   <img alt="Price" src="https://img.shields.io/badge/PRICE-%240.00%20FOREVER-272321?style=flat-square&labelColor=272321&color=862F29" />
   <img alt="Privacy" src="https://img.shields.io/badge/TELEMETRY-ZERO-272321?style=flat-square&labelColor=272321&color=C84435" />
   <img alt="Platforms" src="https://img.shields.io/badge/PLATFORMS-WINDOWS%20%7C%20ANDROID-272321?style=flat-square&labelColor=272321&color=862F29" />
-  <img alt="Version" src="https://img.shields.io/badge/VERSION-1.0.0-272321?style=flat-square&labelColor=272321&color=F3E9D8&logoColor=272321" />
+  <img alt="Version" src="https://img.shields.io/badge/VERSION-1.0.1-272321?style=flat-square&labelColor=272321&color=F3E9D8&logoColor=272321" />
 </p>
 
 ```text
 +----------------------------------------------------------------------+
 |  CODE & CHAOS  ::  PARACHUTE  ::  Files, Free to Fly.                |
 |  ------------------------------------------------------------------  |
-|  Status     : Released (v1.0.0)                                      |
+|  Status     : Released (v1.0.1)                                      |
 |  Platforms  : Windows x64 (Setup + Portable) | Android (APK)         |
 |  Transport  : Direct LAN HTTPS/HTTP + UDP Multicast (224.0.0.167)    |
 |  Security   : Rotating 60-Second QR Tokens + Chunk SHA-256 Checks    |

@@ -1,6 +1,6 @@
 {
   "name": "parachute",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Parachute: Fast local-network file, text, and clipboard sharing for Windows and Android.",
   "author": "CODE & CHAOS",

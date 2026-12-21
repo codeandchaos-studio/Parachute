@@ -2,6 +2,14 @@
 
 Every release note below is written in plain, everyday language so anyone can see what changed at a glance.
 
+## [1.0.1] - 2026-12-21
+
+### What is new in Parachute 1.0.1
+
+- Add camera QR scanner, faster radar scan, and per-file history.
+- Automate commit, tag, and push in release script.
+- Keep README view-only with downloads, security, and license.
+
 ## [1.0.0] - 2026-12-21 (Draft for Verification)
 
 ### What is new in Parachute 1.0.0

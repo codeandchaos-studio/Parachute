@@ -8,9 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Parachute-Setup</AssemblyName>
     <RootNamespace>Parachute.Setup</RootNamespace>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Product>Parachute Setup</Product>
     <Company>CODE &amp; CHAOS</Company>
     <Copyright>Copyright (c) 2026 CODE &amp; CHAOS</Copyright>
