@@ -1,0 +1,22 @@
+feature,area,priority,status,notes
+UDP multicast discovery (224.0.0.167:53317),Network,must,done,Windows C# and Android Kotlin engines
+Subnet HTTP/HTTPS fallback scan,Network,must,done,Automatic sweep when multicast is blocked
+Router-free hotspot detection,Network,must,done,Detects Windows Mobile Hotspot and phone hotspot subnets
+Custom avatars (26 built-in + photo upload),Identity,must,done,Boys 01-16 and Girls 01-10 plus client-resized photo upload
+Rotating 60-second QR Drop generator,Security,must,done,Offline SVG QR with countdown timer and server token expiry
+Self-signed TLS + SHA-256 fingerprint,Security,must,done,Per-device certificate with HTTPS/HTTP toggle
+Chunked Pause/Resume + SHA-256 chunks,Transfer,must,done,2 MB verified chunks with live pause and resume controls
+Explorer right-click Send with Parachute,Windows,must,done,Named pipe IPC queues files into running instance
+Windows tray Send Latest Screenshot,Windows,must,done,One-tap newest screenshot queuing from tray and UI
+Android Quick Settings Tile,Android,must,done,ParachuteTileService toggles visibility from shade
+Android Share Sheet receiver,Android,must,done,SEND and SEND_MULTIPLE intents jump straight to Send Deck
+Rich incoming previews,Receive,must,done,Image thumbnails and PDF page count before accept
+Smart Auto-Sort storage,Storage,must,done,Routes Photos Videos Documents and Downloads cleanly
+Shared Clipboard Sync (text + images),Productivity,must,done,One-tap clipboard grab and optional Favorite auto-sync
+Quick Save (Off / Favorites / All),Receive,must,done,Frictionless auto-accept rules
+Optional PIN protection,Security,must,done,Protects incoming transfers on shared Wi-Fi
+Favorites / pinned devices,Discovery,must,done,Persistent trusted peer list
+Transfer history log,History,must,done,Local JSON history with avatars and open folder
+Light-only 40% purple gradient design,UI,must,done,Clean bright canvas with official Parachute brand assets
+Branded Setup Installer and Uninstaller,Packaging,must,done,Custom light purple WPF wizard with Explorer menu option
+Zero telemetry and zero cloud accounts,Privacy,must,done,Strictly local-first operation

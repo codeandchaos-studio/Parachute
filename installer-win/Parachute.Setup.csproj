@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Parachute-Setup</AssemblyName>
+    <RootNamespace>Parachute.Setup</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>Parachute Setup</Product>
+    <Company>CODE &amp; CHAOS</Company>
+    <Copyright>Copyright (c) 2026 CODE &amp; CHAOS</Copyright>
+    <Description>Parachute Windows Installer and Uninstaller</Description>
+    <ApplicationIcon>..\assets\brand\parachute.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Required on .NET 11 WPF single-file builds so DirectWriteForwarder.dll loads cleanly -->
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="payload\Parachute.exe" Condition="Exists('payload\Parachute.exe')" LogicalName="Parachute.Setup.payload.exe" />
+    <Resource Include="..\assets\brand\parachute.ico" Link="parachute.ico" />
+    <Resource Include="..\assets\brand\parachute-symbol.png" Link="symbol.png" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,26 @@
+{
+  "name": "parachute",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Parachute: Fast local-network file, text, and clipboard sharing for Windows and Android.",
+  "author": "CODE & CHAOS",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/codeandchaos-studio/Parachute.git"
+  },
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "dev:ui": "npm --prefix ui run dev",
+    "build:ui": "npm --prefix ui run build",
+    "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-win.ps1",
+    "package:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-android.ps1",
+    "package:all": "npm run package:win && npm run package:android",
+    "verify": "node scripts/verify-compliance.mjs",
+    "release:patch": "node scripts/release.mjs patch",
+    "release:minor": "node scripts/release.mjs minor",
+    "release:major": "node scripts/release.mjs major",
+    "release:lock": "node scripts/release.mjs lock",
+    "release:notes": "node scripts/extract-release-notes.mjs"
+  }
+}

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Parachute</AssemblyName>
+    <RootNamespace>Parachute.Win</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>Parachute</Product>
+    <Company>CODE &amp; CHAOS</Company>
+    <Copyright>Copyright (c) 2026 CODE &amp; CHAOS</Copyright>
+    <Description>Fast local-network file, text, and clipboard sharing.</Description>
+    <ApplicationIcon>..\assets\brand\parachute.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Required on .NET 11 WPF single-file builds so DirectWriteForwarder.dll loads cleanly -->
+    <NoWarn>$(NoWarn);NETSDK1244;AD0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="wwwroot.zip" Condition="Exists('wwwroot.zip')" LogicalName="Parachute.Win.wwwroot.zip" />
+    <Resource Include="..\assets\brand\parachute.ico" Link="parachute.ico" />
+    <Resource Include="..\assets\brand\parachute-symbol.png" Link="symbol.png" />
+  </ItemGroup>
+</Project>
