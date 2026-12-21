@@ -1,11 +1,11 @@
 node_modules/
 ui/node_modules/
 ui/dist/
+ui/tsconfig.tsbuildinfo
 desktop-win/bin/
 desktop-win/obj/
 desktop-win/wwwroot/
 desktop-win/wwwroot.zip
-ui/tsconfig.tsbuildinfo
 installer-win/bin/
 installer-win/obj/
 installer-win/payload/

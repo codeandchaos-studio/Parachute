@@ -8,18 +8,29 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        private const val APP_HOST = "app.parachute.local"
+        private const val APP_ORIGIN = "https://$APP_HOST"
+    }
+
     private lateinit var webView: WebView
     private lateinit var store: SettingsStore
     private lateinit var engine: ParachuteEngine
     private lateinit var updater: UpdateManager
+    @Volatile private var pageLoaded = false
 
     private val pickFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris?.forEach { uri -> engine.addUri(uri) }
@@ -29,8 +40,14 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val appVersion = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+
         store = SettingsStore(this)
-        updater = UpdateManager(this, "1.0.0") { pushState() }
+        updater = UpdateManager(this, appVersion) { pushState() }
         engine = ParachuteEngine(
             this,
             store,
@@ -44,21 +61,95 @@ class MainActivity : AppCompatActivity() {
         )
 
         webView = WebView(this).apply {
+            setBackgroundColor(0xFFFAF8FF.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.allowFileAccess = true
+            settings.databaseEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.allowFileAccess = false
             settings.allowContentAccess = true
+            settings.setSupportMultipleWindows(false)
             addJavascriptInterface(JsBridge(), "ParachuteAndroid")
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(msg: ConsoleMessage): Boolean = true
+            }
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) { pushState() }
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val uri = request?.url ?: return null
+                    if (!APP_HOST.equals(uri.host, ignoreCase = true)) {
+                        return super.shouldInterceptRequest(view, request)
+                    }
+                    val rawPath = uri.path ?: "/"
+                    val relPath = rawPath.trimStart('/').ifEmpty { "index.html" }
+                    if (relPath.contains("..")) {
+                        return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                    }
+                    val assetPath = "www/$relPath"
+                    return try {
+                        val stream = assets.open(assetPath)
+                        val mime = mimeTypeFor(relPath)
+                        val headers = mapOf(
+                            "Access-Control-Allow-Origin" to APP_ORIGIN,
+                            "Cache-Control" to "no-cache",
+                        )
+                        WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream)
+                    } catch (_: Exception) {
+                        // SPA fallback to index.html for extension-less routes
+                        if (!relPath.contains('.')) {
+                            try {
+                                WebResourceResponse(
+                                    "text/html",
+                                    "UTF-8",
+                                    200,
+                                    "OK",
+                                    mapOf("Cache-Control" to "no-cache"),
+                                    assets.open("www/index.html"),
+                                )
+                            } catch (_: Exception) {
+                                WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                            }
+                        } else {
+                            WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    pageLoaded = true
+                    pushState()
+                    view?.postDelayed({ pushState() }, 250L)
+                }
             }
         }
+
         setContentView(webView)
-        webView.loadUrl("file:///android_asset/www/index.html")
+        // Serve bundled assets over https://app.parachute.local so ES modules load cleanly with zero file:// CORS blocks
+        webView.loadUrl("$APP_ORIGIN/index.html")
         engine.start()
         handleShareIntent(intent)
         if (store.autoCheckUpdates) {
             webView.postDelayed({ updater.checkAsync(manual = false) }, 3000L)
+        }
+    }
+
+    private fun mimeTypeFor(path: String): String {
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "html", "htm" -> "text/html"
+            "js", "mjs", "cjs" -> "application/javascript"
+            "css" -> "text/css"
+            "json" -> "application/json"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "svg" -> "image/svg+xml"
+            "ico" -> "image/x-icon"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            else -> "application/octet-stream"
         }
     }
 
@@ -93,6 +184,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pushState() {
+        if (!pageLoaded) return
         val snap = engine.buildSnapshot()
         snap.put("updateState", updater.toJson())
         val stateJson = JSONObject().apply {
@@ -100,7 +192,9 @@ class MainActivity : AppCompatActivity() {
             put("payload", snap)
         }.toString()
         runOnUiThread {
-            webView.evaluateJavascript("window.__parachuteReceive && window.__parachuteReceive(${JSONObject.quote(stateJson)});", null)
+            try {
+                webView.evaluateJavascript("window.__parachuteReceive && window.__parachuteReceive(${JSONObject.quote(stateJson)});", null)
+            } catch (_: Exception) {}
         }
     }
 
@@ -118,7 +212,10 @@ class MainActivity : AppCompatActivity() {
                     val action = obj.optString("action")
                     val payload = obj.optJSONObject("payload") ?: JSONObject()
                     when (action) {
-                        "getState" -> pushState()
+                        "getState" -> {
+                            pageLoaded = true
+                            pushState()
+                        }
                         "scan" -> engine.scanNetwork()
                         "pickFiles", "pickFolder" -> pickFilesLauncher.launch(arrayOf("*/*"))
                         "sendLatestScreenshot" -> engine.queueLatestScreenshot()
