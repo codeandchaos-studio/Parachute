@@ -51,6 +51,7 @@ public sealed class ProtocolEngine : IAsyncDisposable
     private CancellationTokenSource? _loopCts;
     private CancellationTokenSource? _sendCts;
     private System.Threading.Timer? _qrTimer;
+    private System.Threading.Timer? _announceTimer;
     private IncomingSession? _pendingIncoming;
     private ActiveTransferDto? _activeTransfer;
     private bool _serverRunning;
@@ -122,7 +123,13 @@ public sealed class ProtocolEngine : IAsyncDisposable
             {
                 RotateQrToken();
             }
-        }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+        _announceTimer?.Dispose();
+        _announceTimer = new System.Threading.Timer(_ =>
+        {
+            _ = SendMulticastBurstAsync(1);
+        }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(6));
 
         RaiseChanged();
         _ = Task.Run(() => ScanNetworkAsync());
@@ -133,6 +140,8 @@ public sealed class ProtocolEngine : IAsyncDisposable
         _loopCts?.Cancel();
         _qrTimer?.Dispose();
         _qrTimer = null;
+        _announceTimer?.Dispose();
+        _announceTimer = null;
         try { _udp?.Close(); _udp?.Dispose(); } catch { }
         _udp = null;
 
@@ -491,6 +500,27 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     try { textPreview = await File.ReadAllTextAsync(targetPath); } catch { }
                 }
 
+                // Record each received item separately with its exact saved path
+                var batchTotal = session.Files.Count;
+                var itemIndex = session.CompletedFiles.Count;
+                _store.AddHistory(new HistoryEntry
+                {
+                    Id = $"{session.SessionId}-{item.Id}",
+                    Direction = "receive",
+                    PeerAlias = session.Peer.Alias,
+                    PeerAvatar = session.Peer.Avatar,
+                    PeerIp = session.Peer.Ip,
+                    FileNames = [item.FileName],
+                    TotalBytes = item.Size > 0 ? item.Size : chunkWritten,
+                    Status = "done",
+                    Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    SavedPath = targetPath,
+                    SavedFolder = destFolder,
+                    FileType = item.FileType,
+                    BatchLabel = batchTotal > 1 ? $"{itemIndex} of {batchTotal}" : null,
+                    TextPreview = _store.Settings.SaveTextToHistory ? textPreview : null,
+                });
+
                 if (session.CompletedFiles.Count == session.Files.Count)
                 {
                     if (_activeTransfer != null)
@@ -498,20 +528,6 @@ public sealed class ProtocolEngine : IAsyncDisposable
                         _activeTransfer.TransferredBytes = session.BytesReceived;
                         _activeTransfer.Status = "done";
                     }
-                    _store.AddHistory(new HistoryEntry
-                    {
-                        Id = session.SessionId,
-                        Direction = "receive",
-                        PeerAlias = session.Peer.Alias,
-                        PeerAvatar = session.Peer.Avatar,
-                        PeerIp = session.Peer.Ip,
-                        FileNames = session.Files.Values.Select(f => f.FileName).ToList(),
-                        TotalBytes = session.BytesReceived,
-                        Status = "done",
-                        Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                        SavedPath = targetPath,
-                        TextPreview = _store.Settings.SaveTextToHistory ? textPreview : null,
-                    });
                     _incomingSessions.TryRemove(sessionId, out _);
                     Notify?.Invoke($"Saved {session.Files.Count} item(s) from {session.Peer.Alias}");
                 }
@@ -679,6 +695,34 @@ public sealed class ProtocolEngine : IAsyncDisposable
         catch { }
     }
 
+    private async Task SendMulticastBurstAsync(int bursts)
+    {
+        try
+        {
+            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(BuildRegisterPayload(true)));
+            var group = new IPEndPoint(IPAddress.Parse(_store.Settings.MulticastAddress), _store.Settings.Port);
+            using var sender = new UdpClient();
+            for (int i = 0; i < bursts; i++)
+            {
+                try { await sender.SendAsync(payload, payload.Length, group); } catch { }
+                if (i + 1 < bursts) await Task.Delay(70);
+            }
+        }
+        catch { }
+    }
+
+    private static async Task<bool> IsTcpPortOpenAsync(string ip, int port, int timeoutMs)
+    {
+        try
+        {
+            using var tcp = new TcpClient();
+            using var cts = new CancellationTokenSource(timeoutMs);
+            await tcp.ConnectAsync(ip, port, cts.Token);
+            return tcp.Connected;
+        }
+        catch { return false; }
+    }
+
     public async Task ScanNetworkAsync()
     {
         if (_scanning) return;
@@ -687,26 +731,19 @@ public sealed class ProtocolEngine : IAsyncDisposable
 
         try
         {
-            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(BuildRegisterPayload(true)));
-            var group = new IPEndPoint(IPAddress.Parse(_store.Settings.MulticastAddress), _store.Settings.Port);
-            using (var sender = new UdpClient())
-            {
-                for (int i = 0; i < 2; i++)
-                {
-                    try { await sender.SendAsync(payload, payload.Length, group); } catch { }
-                    await Task.Delay(160);
-                }
-            }
+            // Fast 3-burst multicast finds nearby Parachute devices in ~100-300ms
+            await SendMulticastBurstAsync(3);
 
             foreach (var fav in _store.Favorites.ToList())
-                _ = ProbePeerAsync(fav.Ip, fav.Port, fav.Protocol);
+                _ = ProbePeerAsync(fav.Ip, fav.Port, fav.Protocol, 900);
 
+            // Ultra-fast TCP pre-check sweep across /24 (64 concurrent, 220ms timeout -> ~1.1s total)
             var localIp = GetPrimaryLocalIp();
             var parts = localIp.Split('.');
             if (parts.Length == 4 && localIp != "127.0.0.1")
             {
                 var prefix = $"{parts[0]}.{parts[1]}.{parts[2]}";
-                using var sem = new SemaphoreSlim(32);
+                using var sem = new SemaphoreSlim(64);
                 var tasks = new List<Task>();
                 for (int last = 1; last <= 254; last++)
                 {
@@ -715,7 +752,13 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     tasks.Add(Task.Run(async () =>
                     {
                         await sem.WaitAsync();
-                        try { await ProbePeerAsync(candidate, _store.Settings.Port, _store.Settings.Protocol, 500); }
+                        try
+                        {
+                            if (await IsTcpPortOpenAsync(candidate, _store.Settings.Port, 220))
+                            {
+                                await ProbePeerAsync(candidate, _store.Settings.Port, _store.Settings.Protocol, 900);
+                            }
+                        }
                         finally { sem.Release(); }
                     }));
                 }
@@ -973,18 +1016,28 @@ public sealed class ProtocolEngine : IAsyncDisposable
             }
 
             _activeTransfer.Status = "done";
-            _store.AddHistory(new HistoryEntry
+            // Record each sent item individually with its original location and batch label
+            for (int idx = 0; idx < items.Count; idx++)
             {
-                Id = remoteSessionId,
-                Direction = "send",
-                PeerAlias = peer.Alias,
-                PeerAvatar = peer.Avatar,
-                PeerIp = peer.Ip,
-                FileNames = items.Select(i => i.FileName).ToList(),
-                TotalBytes = sentTotal,
-                Status = "done",
-                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            });
+                var sentItem = items[idx];
+                _store.AddHistory(new HistoryEntry
+                {
+                    Id = $"{remoteSessionId}-{sentItem.Id}",
+                    Direction = "send",
+                    PeerAlias = peer.Alias,
+                    PeerAvatar = peer.Avatar,
+                    PeerIp = peer.Ip,
+                    FileNames = [sentItem.FileName],
+                    TotalBytes = sentItem.Size,
+                    Status = "done",
+                    Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    SavedPath = sentItem.LocalPath,
+                    SavedFolder = !string.IsNullOrEmpty(sentItem.LocalPath) ? Path.GetDirectoryName(sentItem.LocalPath) : null,
+                    FileType = sentItem.FileType,
+                    BatchLabel = items.Count > 1 ? $"{idx + 1} of {items.Count}" : null,
+                    TextPreview = sentItem.IsText ? sentItem.Preview : null,
+                });
+            }
             Notify?.Invoke($"Sent {items.Count} item(s) to {peer.Alias}");
             RaiseChanged();
         }

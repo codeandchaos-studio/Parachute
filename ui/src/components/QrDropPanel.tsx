@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 import type { AppSnapshot } from '../types';
 import { bridge } from '../bridge';
 import { renderQrPath } from '../lib/qr';
-import { IconCopy, IconRefresh, IconShield } from './Icons';
+import { IconCamera, IconCopy, IconRefresh, IconShield, IconX } from './Icons';
 
 interface Props {
   data: AppSnapshot;
@@ -12,20 +13,106 @@ interface Props {
 export function QrDropPanel({ data, onNotify }: Props) {
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [codeInput, setCodeInput] = useState('');
+  const [scanningCam, setScanningCam] = useState(false);
+  const [camError, setCamError] = useState<string | null>(null);
 
-  // Live 1-second countdown + automatic 60-second QR rotation
+  const rotatingRef = useRef(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  // Sync countdown accurately from server expiry with a single-fire rotation guard
   useEffect(() => {
+    rotatingRef.current = false;
     const tick = () => {
       const rem = Math.max(0, Math.ceil((data.qrShare.expiresAt - Date.now()) / 1000));
       setSecondsLeft(rem);
-      if (rem === 0 && data.qrShare.enabled) {
+      if (rem === 0 && data.qrShare.enabled && !rotatingRef.current) {
+        rotatingRef.current = true;
         bridge.rotateQr();
       }
     };
     tick();
-    const id = window.setInterval(tick, 1000);
+    const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
-  }, [data.qrShare.expiresAt, data.qrShare.enabled]);
+  }, [data.qrShare.expiresAt, data.qrShare.enabled, data.qrShare.token]);
+
+  const stopCamera = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setScanningCam(false);
+  };
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  const startCameraScan = async () => {
+    setCamError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamError('Camera access is not available on this device.');
+      return;
+    }
+    try {
+      const preferFacing = data.platform === 'android' ? 'environment' : 'user';
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: preferFacing }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+      streamRef.current = stream;
+      setScanningCam(true);
+
+      // Attach stream after video element renders
+      window.setTimeout(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        video.setAttribute('playsinline', 'true');
+        void video.play();
+
+        const scanFrame = () => {
+          const v = videoRef.current;
+          const c = canvasRef.current;
+          if (!v || !c || !streamRef.current) return;
+          if (v.readyState === v.HAVE_ENOUGH_DATA) {
+            c.width = v.videoWidth;
+            c.height = v.videoHeight;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+              ctx.drawImage(v, 0, 0, c.width, c.height);
+              const imgData = ctx.getImageData(0, 0, c.width, c.height);
+              const found = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+              if (found?.data) {
+                const decoded = found.data.trim();
+                stopCamera();
+                bridge.connectQrCode(decoded);
+                onNotify('QR detected! Connecting to device...');
+                return;
+              }
+            }
+          }
+          rafRef.current = requestAnimationFrame(scanFrame);
+        };
+        rafRef.current = requestAnimationFrame(scanFrame);
+      }, 60);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Camera permission was denied.';
+      setCamError(`Could not open camera: ${msg}`);
+      stopCamera();
+    }
+  };
 
   const qr = useMemo(
     () => (data.qrShare.enabled && data.qrShare.url ? renderQrPath(data.qrShare.url) : null),
@@ -47,12 +134,20 @@ export function QrDropPanel({ data, onNotify }: Props) {
         <div>
           <h1 className="section-title">QR Drop</h1>
           <p className="section-sub">
-            Private rotating code changes every 60 seconds to keep your Wi-Fi transfers protected
+            Show your rotating 60-second code, or scan with your{' '}
+            {data.platform === 'android' ? 'back camera' : 'front camera'}
           </p>
         </div>
         <div className="row-gap">
+          <button
+            className="btn btn-primary"
+            onClick={() => (scanningCam ? stopCamera() : void startCameraScan())}
+          >
+            {scanningCam ? <IconX size={15} /> : <IconCamera size={15} />}
+            {scanningCam ? 'Close Scanner' : `Scan QR (${data.platform === 'android' ? 'Back Cam' : 'Front Cam'})`}
+          </button>
           <button className="btn" onClick={() => bridge.rotateQr()}>
-            <IconRefresh size={15} /> Rotate Now
+            <IconRefresh size={15} /> Rotate
           </button>
           <button
             className={`toggle${data.qrShare.enabled ? ' on' : ''}`}
@@ -64,9 +159,33 @@ export function QrDropPanel({ data, onNotify }: Props) {
         </div>
       </div>
 
+      {camError && (
+        <div className="tag err" style={{ marginBottom: 12, padding: '8px 12px' }}>{camError}</div>
+      )}
+
       <div className="radar-layout">
-        <div className="card-grad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, textAlign: 'center', padding: 24 }}>
-          {data.qrShare.enabled && qr ? (
+        <div className="card-grad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, textAlign: 'center', padding: 22 }}>
+          {scanningCam ? (
+            <div style={{ width: '100%', maxWidth: 420 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>
+                {data.platform === 'android' ? 'Point back camera at the PC QR code' : 'Show your phone QR code to the front camera'}
+              </div>
+              <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '2px solid var(--purple-primary)', background: '#120922' }}>
+                <video
+                  ref={videoRef}
+                  muted
+                  playsInline
+                  style={{ width: '100%', display: 'block', maxHeight: 300, objectFit: 'cover', transform: data.platform === 'windows' ? 'scaleX(-1)' : undefined }}
+                />
+                <canvas ref={canvasRef} style={{ display: 'none' }} />
+              </div>
+              <div className="row-gap" style={{ justifyContent: 'center', marginTop: 12 }}>
+                <button className="btn btn-danger btn-sm" onClick={stopCamera}>
+                  <IconX size={14} /> Stop Camera
+                </button>
+              </div>
+            </div>
+          ) : data.qrShare.enabled && qr ? (
             <>
               <div className="qr-box">
                 <svg width={212} height={212} viewBox={`0 0 ${qr.size} ${qr.size}`}>
@@ -99,8 +218,8 @@ export function QrDropPanel({ data, onNotify }: Props) {
                 </button>
               </div>
               <div className="peer-meta" style={{ maxWidth: 360 }}>
-                Scan with your Android camera or another Parachute device to grab {data.staged.length} queued item
-                {data.staged.length === 1 ? '' : 's'} right away. Expired codes stop working immediately.
+                Scan with the other device's Parachute QR scanner or phone camera to grab {data.staged.length} queued item
+                {data.staged.length === 1 ? '' : 's'} immediately. Expired codes stop working after 60 seconds.
               </div>
             </>
           ) : (
@@ -119,7 +238,7 @@ export function QrDropPanel({ data, onNotify }: Props) {
         <div className="dock-stack">
           <div className="card">
             <form onSubmit={handleJoin}>
-              <label className="label" htmlFor="qr-join">Receive or Connect via QR Link</label>
+              <label className="label" htmlFor="qr-join">Or Paste QR Link Manually</label>
               <input
                 id="qr-join"
                 className="input mono"
@@ -134,7 +253,7 @@ export function QrDropPanel({ data, onNotify }: Props) {
               </div>
             </form>
             <div className="list-row-sub" style={{ marginTop: 10 }}>
-              Paste a scanned QR link from another Parachute device to open a direct verified transfer.
+              If your PC has no webcam, paste the link shown on the other device.
             </div>
           </div>
 
@@ -144,19 +263,19 @@ export function QrDropPanel({ data, onNotify }: Props) {
               <div className="list-row">
                 <div className="list-row-main">
                   <div className="list-row-title">60-Second Token Lifetime</div>
-                  <div className="list-row-sub">Each QR link expires automatically after one minute.</div>
+                  <div className="list-row-sub">Each code expires automatically after one minute.</div>
                 </div>
               </div>
               <div className="list-row">
                 <div className="list-row-main">
-                  <div className="list-row-title">Zero External Servers</div>
-                  <div className="list-row-sub">QR codes are generated offline right inside this app.</div>
+                  <div className="list-row-title">Offline Camera Decoding</div>
+                  <div className="list-row-sub">QR scanning runs locally on your device with zero internet.</div>
                 </div>
               </div>
               <div className="list-row">
                 <div className="list-row-main">
                   <div className="list-row-title">Optional PIN Layer</div>
-                  <div className="list-row-sub">Pair with Settings PIN code on crowded public Wi-Fi.</div>
+                  <div className="list-row-sub">Pair with Settings PIN code on crowded shared Wi-Fi.</div>
                 </div>
               </div>
             </div>

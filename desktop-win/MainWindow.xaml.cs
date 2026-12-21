@@ -213,6 +213,13 @@ public partial class MainWindow : Window
         browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
         browser.CoreWebView2.Settings.AreDevToolsEnabled = false;
         browser.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+        browser.CoreWebView2.PermissionRequested += (_, permArgs) =>
+        {
+            if (permArgs.PermissionKind == CoreWebView2PermissionKind.Camera)
+            {
+                permArgs.State = CoreWebView2PermissionState.Allow;
+            }
+        };
         browser.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
         browser.CoreWebView2.SetVirtualHostNameToFolderMapping(
             "app.parachute.local",
@@ -358,9 +365,35 @@ public partial class MainWindow : Window
                     var id = payload?["id"]?.GetValue<string>() ?? "";
                     var entry = _store.History.FirstOrDefault(h => h.Id == id);
                     if (entry?.SavedPath != null && File.Exists(entry.SavedPath))
-                        Process.Start("explorer.exe", $"/select,\"{entry.SavedPath}\"");
+                    {
+                        Process.Start(new ProcessStartInfo(entry.SavedPath) { UseShellExecute = true });
+                    }
+                    else if (!string.IsNullOrEmpty(entry?.SavedFolder) && Directory.Exists(entry.SavedFolder))
+                    {
+                        OpenFolder(entry.SavedFolder);
+                    }
                     else
+                    {
                         OpenFolder(_store.Settings.DownloadFolder);
+                    }
+                    break;
+                }
+                case "openHistoryFolder":
+                {
+                    var id = payload?["id"]?.GetValue<string>() ?? "";
+                    var entry = _store.History.FirstOrDefault(h => h.Id == id);
+                    if (entry?.SavedPath != null && File.Exists(entry.SavedPath))
+                    {
+                        Process.Start("explorer.exe", $"/select,\"{entry.SavedPath}\"");
+                    }
+                    else if (!string.IsNullOrEmpty(entry?.SavedFolder) && Directory.Exists(entry.SavedFolder))
+                    {
+                        OpenFolder(entry.SavedFolder);
+                    }
+                    else
+                    {
+                        OpenFolder(_store.Settings.DownloadFolder);
+                    }
                     break;
                 }
                 case "clearHistory":

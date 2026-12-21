@@ -154,6 +154,14 @@ class ParachuteEngine(
 
         executor.execute { startMulticastListener() }
         executor.execute { scanNetwork() }
+        executor.execute {
+            while (running.get()) {
+                try {
+                    Thread.sleep(6000)
+                    if (running.get()) sendMulticastBurst(1)
+                } catch (_: Exception) { break }
+            }
+        }
     }
 
     fun stop() {
@@ -193,38 +201,61 @@ class ParachuteEngine(
         } catch (_: Exception) {}
     }
 
+    private fun sendMulticastBurst(bursts: Int) {
+        try {
+            val payload = buildRegisterJson(announce = true).toString().toByteArray(Charsets.UTF_8)
+            val group = InetAddress.getByName(store.multicastAddress)
+            DatagramSocket().use { sock ->
+                repeat(bursts) { idx ->
+                    try { sock.send(DatagramPacket(payload, payload.size, group, store.port)) } catch (_: Exception) {}
+                    if (idx + 1 < bursts) Thread.sleep(70)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun isTcpPortOpen(ip: String, port: Int, timeoutMs: Int): Boolean {
+        return try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress(ip, port), timeoutMs)
+                true
+            }
+        } catch (_: Exception) { false }
+    }
+
     fun scanNetwork() {
         if (!scanning.compareAndSet(false, true)) return
         onStateChanged()
         executor.execute {
             try {
-                val payload = buildRegisterJson(announce = true).toString().toByteArray(Charsets.UTF_8)
-                val group = InetAddress.getByName(store.multicastAddress)
-                DatagramSocket().use { sock ->
-                    repeat(2) {
-                        try { sock.send(DatagramPacket(payload, payload.size, group, store.port)) } catch (_: Exception) {}
-                        Thread.sleep(160)
-                    }
-                }
+                // Fast 3-burst multicast finds nearby Parachute devices quickly
+                sendMulticastBurst(3)
+
                 val favs = store.getFavorites()
                 for (i in 0 until favs.length()) {
                     val f = favs.getJSONObject(i)
                     executor.execute {
-                        probePeer(f.optString("ip"), f.optInt("port", store.port), f.optString("protocol", store.protocol))
+                        probePeer(f.optString("ip"), f.optInt("port", store.port), f.optString("protocol", store.protocol), 900)
                     }
                 }
+
+                // Fast TCP pre-check sweep across /24 (48 threads, 220ms timeout)
                 val localIp = getLocalIp()
                 val parts = localIp.split(".")
                 if (parts.size == 4 && localIp != "127.0.0.1") {
-                    val pool = Executors.newFixedThreadPool(18)
+                    val pool = Executors.newFixedThreadPool(48)
                     val prefix = "${parts[0]}.${parts[1]}.${parts[2]}"
                     for (host in 1..254) {
                         val candidate = "$prefix.$host"
                         if (candidate == localIp) continue
-                        pool.execute { probePeer(candidate, store.port, store.protocol, 450) }
+                        pool.execute {
+                            if (isTcpPortOpen(candidate, store.port, 220)) {
+                                probePeer(candidate, store.port, store.protocol, 900)
+                            }
+                        }
                     }
                     pool.shutdown()
-                    while (!pool.isTerminated && running.get()) Thread.sleep(80)
+                    while (!pool.isTerminated && running.get()) Thread.sleep(60)
                 }
             } catch (_: Exception) {
             } finally {
@@ -536,24 +567,37 @@ class ParachuteEngine(
                 }
             }
 
+            val relFolder = resolveReceiveFolder(mime)
             openDownloadOutput(fileName, mime).use { os -> os.write(chunkBytes) }
             session.bytesReceived += chunkBytes.size
             val done = expectedHash.isEmpty() || (offset + chunkBytes.size >= totalSize)
-            if (done) session.completed.add(fileId)
-            activeTransfer?.put("transferredBytes", session.bytesReceived)
-            if (session.completed.size == session.files.size) {
-                activeTransfer?.put("status", "done")
+            if (done) {
+                session.completed.add(fileId)
+                val preview = meta.optString("preview", "").ifEmpty {
+                    if (mime.startsWith("text/") && chunkBytes.size < 65536) String(chunkBytes, Charsets.UTF_8) else ""
+                }.takeIf { it.isNotEmpty() }
+
+                // Record each received file individually with exact folder path and batch label
                 store.addHistory(JSONObject().apply {
-                    put("id", sid)
+                    put("id", "$sid-$fileId")
                     put("direction", "receive")
                     put("peerAlias", session.peer.optString("alias"))
                     put("peerAvatar", session.peer.optString("avatar", "boy_01.png"))
                     put("peerIp", session.peer.optString("ip"))
-                    put("fileNames", JSONArray(session.files.values.map { it.optString("fileName") }))
-                    put("totalBytes", session.bytesReceived)
+                    put("fileNames", JSONArray().put(fileName))
+                    put("totalBytes", totalSize)
                     put("status", "done")
                     put("timestamp", System.currentTimeMillis())
+                    put("savedPath", "$relFolder/$fileName")
+                    put("savedFolder", relFolder)
+                    put("fileType", mime)
+                    if (session.files.size > 1) put("batchLabel", "${session.completed.size} of ${session.files.size}")
+                    if (store.saveTextToHistory && preview != null) put("textPreview", preview)
                 })
+            }
+            activeTransfer?.put("transferredBytes", session.bytesReceived)
+            if (session.completed.size == session.files.size) {
+                activeTransfer?.put("status", "done")
                 incomingSessions.remove(sid)
             }
             onStateChanged()
@@ -566,8 +610,8 @@ class ParachuteEngine(
         }
     }
 
-    private fun openDownloadOutput(fileName: String, mime: String): OutputStream {
-        val targetRel = if (store.smartAutoSort) {
+    private fun resolveReceiveFolder(mime: String): String =
+        if (store.smartAutoSort) {
             when {
                 mime.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/Parachute"
                 mime.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/Parachute"
@@ -577,6 +621,9 @@ class ParachuteEngine(
         } else {
             "${Environment.DIRECTORY_DOWNLOADS}/Parachute"
         }
+
+    private fun openDownloadOutput(fileName: String, mime: String): OutputStream {
+        val targetRel = resolveReceiveFolder(mime)
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -717,11 +764,22 @@ class ParachuteEngine(
                 }
                 activeTransfer?.put("transferredBytes", sentTotal)
                 activeTransfer?.put("status", "done")
-                store.addHistory(JSONObject().apply {
-                    put("id", sid); put("direction", "send"); put("peerAlias", peerAlias); put("peerAvatar", peerAvatar)
-                    put("peerIp", ip); put("fileNames", JSONArray(items.map { it.fileName })); put("totalBytes", sentTotal)
-                    put("status", "done"); put("timestamp", System.currentTimeMillis())
-                })
+                items.forEachIndexed { idx, sentItem ->
+                    store.addHistory(JSONObject().apply {
+                        put("id", "$sid-${sentItem.id}")
+                        put("direction", "send")
+                        put("peerAlias", peerAlias)
+                        put("peerAvatar", peerAvatar)
+                        put("peerIp", ip)
+                        put("fileNames", JSONArray().put(sentItem.fileName))
+                        put("totalBytes", sentItem.size)
+                        put("status", "done")
+                        put("timestamp", System.currentTimeMillis())
+                        put("fileType", sentItem.fileType)
+                        if (items.size > 1) put("batchLabel", "${idx + 1} of ${items.size}")
+                        if (sentItem.isText && sentItem.preview != null) put("textPreview", sentItem.preview)
+                    })
+                }
                 onStateChanged()
             } catch (ex: Exception) {
                 activeTransfer?.put("status", if (sendCancelled) "cancelled" else "error")

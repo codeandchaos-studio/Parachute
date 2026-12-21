@@ -80,6 +80,9 @@ export interface HistoryEntry {
   status: 'done' | 'failed' | 'cancelled' | 'declined';
   timestamp: number;
   savedPath?: string;
+  savedFolder?: string;
+  fileType?: string;
+  batchLabel?: string; // e.g. "1 of 10"
   textPreview?: string;
 }
 

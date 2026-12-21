@@ -1,15 +1,18 @@
 package org.codeandchaos.parachute
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -17,6 +20,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -31,6 +35,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var engine: ParachuteEngine
     private lateinit var updater: UpdateManager
     @Volatile private var pageLoaded = false
+    private var pendingCameraRequest: PermissionRequest? = null
+
+    private val requestCameraLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val req = pendingCameraRequest
+        pendingCameraRequest = null
+        if (granted) req?.grant(req.resources) else req?.deny()
+    }
 
     private val pickFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris?.forEach { uri -> engine.addUri(uri) }
@@ -64,7 +75,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(0xFFFAF8FF.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.databaseEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.allowFileAccess = false
@@ -73,6 +84,18 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(JsBridge(), "ParachuteAndroid")
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(msg: ConsoleMessage): Boolean = true
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    if (request == null) return
+                    runOnUiThread {
+                        val needsCam = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                        if (needsCam && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                            pendingCameraRequest = request
+                            requestCameraLauncher.launch(Manifest.permission.CAMERA)
+                        } else {
+                            request.grant(request.resources)
+                        }
+                    }
+                }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -256,6 +279,21 @@ class MainActivity : AppCompatActivity() {
                         "dismissTransfer" -> engine.dismissTransfer()
                         "toggleFavorite" -> payload.optJSONObject("peer")?.let { engine.toggleFavorite(it) }
                         "removeFavorite" -> engine.removeFavorite(payload.optString("id"))
+                        "openHistoryItem", "openHistoryFolder" -> {
+                            try {
+                                val open = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "*/*")
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                startActivity(open)
+                            } catch (_: Exception) {
+                                try {
+                                    startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                    })
+                                } catch (_: Exception) {}
+                            }
+                        }
                         "clearHistory" -> { store.clearHistory(); pushState() }
                         "checkUpdates" -> updater.checkAsync(payload.optBoolean("manual", true))
                         "installUpdate" -> updater.downloadAndInstall()

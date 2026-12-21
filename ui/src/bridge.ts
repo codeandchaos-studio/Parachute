@@ -338,6 +338,7 @@ export const bridge = {
   pickDownloadFolder: () => sendAction('pickDownloadFolder'),
   openDownloadFolder: () => sendAction('openDownloadFolder'),
   openHistoryItem: (id: string) => sendAction('openHistoryItem', { id }),
+  openHistoryFolder: (id: string) => sendAction('openHistoryFolder', { id }),
   clearHistory: () => sendAction('clearHistory'),
   updateSettings: (patch: Partial<AppSettings>) => sendAction('updateSettings', patch as Record<string, unknown>),
   checkUpdates: (manual = true) => sendAction('checkUpdates', { manual }),

@@ -98,6 +98,9 @@ public sealed class HistoryEntry
     [JsonPropertyName("status")] public string Status { get; set; } = "done";
     [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
     [JsonPropertyName("savedPath")] public string? SavedPath { get; set; }
+    [JsonPropertyName("savedFolder")] public string? SavedFolder { get; set; }
+    [JsonPropertyName("fileType")] public string? FileType { get; set; }
+    [JsonPropertyName("batchLabel")] public string? BatchLabel { get; set; }
     [JsonPropertyName("textPreview")] public string? TextPreview { get; set; }
 }
 
