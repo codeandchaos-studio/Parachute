@@ -1,7 +1,6 @@
 <Window x:Class="Parachute.Win.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="Parachute"
         Width="1120"
         Height="740"
@@ -10,7 +9,7 @@
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         ResizeMode="CanResize"
-        Background="#120A21"
+        Background="#FAF8FF"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver">
@@ -20,7 +19,5 @@
                       GlassFrameThickness="0"
                       ResizeBorderThickness="6" />
     </WindowChrome.WindowChrome>
-    <Border BorderBrush="#4C1D95" BorderThickness="1" CornerRadius="10" Background="#120A21" ClipToBounds="True">
-        <wv2:WebView2 x:Name="Browser" DefaultBackgroundColor="#120A21" />
-    </Border>
+    <Border x:Name="HostBorder" BorderBrush="#8B5CF6" BorderThickness="1" CornerRadius="10" Background="#FAF8FF" ClipToBounds="True" />
 </Window>

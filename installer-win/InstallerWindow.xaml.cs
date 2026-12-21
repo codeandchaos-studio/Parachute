@@ -108,6 +108,7 @@ public partial class InstallerWindow : Window
             var createDesktop = DesktopShortcutBox.IsChecked == true;
             var createStartMenu = StartMenuBox.IsChecked == true;
             var createContextMenu = ContextMenuBox.IsChecked == true;
+            var createAutoStart = AutoStartBox.IsChecked == true;
 
             await Task.Run(() =>
             {
@@ -135,6 +136,12 @@ public partial class InstallerWindow : Window
                         using var cmdKey = ctxKey.CreateSubKey("command");
                         cmdKey.SetValue("", $"\"{_installedExe}\" --send \"%1\"");
                     }
+                }
+
+                if (createAutoStart)
+                {
+                    using var runKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                    runKey.SetValue("Parachute", $"\"{_installedExe}\" --background");
                 }
 
                 RegisterUninstaller(targetDir, _installedExe, uninstallerExe);

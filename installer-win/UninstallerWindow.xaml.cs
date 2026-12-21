@@ -75,6 +75,7 @@ public partial class UninstallerWindow : Window
                 try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Parachute", false); } catch { }
                 try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\*\shell\Parachute", false); } catch { }
                 try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Directory\shell\Parachute", false); } catch { }
+                try { using var rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); rk?.DeleteValue("Parachute", false); } catch { }
 
                 // Schedule cleanup of Uninstall.exe and install directory after exit
                 var psi = new ProcessStartInfo("cmd.exe", $"/C timeout /t 2 /nobreak >nul & rmdir /s /q \"{installDir}\"")

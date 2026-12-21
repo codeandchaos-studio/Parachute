@@ -330,8 +330,20 @@ export function SettingsPanel({ data, onNotify }: Props) {
               </div>
               <div className="setting-row">
                 <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Start Silently at Windows Boot</div>
+                  <div className="list-row-sub">Run in tray at startup using minimal memory</div>
+                </div>
+                <button
+                  className={`toggle${settings.autoStart ? ' on' : ''}`}
+                  onClick={() => bridge.updateSettings({ autoStart: !settings.autoStart })}
+                >
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+              <div className="setting-row">
+                <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>Minimize to System Tray</div>
-                  <div className="list-row-sub">Keep receiving when the window is closed</div>
+                  <div className="list-row-sub">Unloads the interface when closed so RAM stays low</div>
                 </div>
                 <button
                   className={`toggle${settings.minimizeToTray ? ' on' : ''}`}
@@ -342,6 +354,52 @@ export function SettingsPanel({ data, onNotify }: Props) {
               </div>
             </>
           )}
+        </div>
+
+        <div className="card-grad" style={{ gridColumn: '1 / -1' }}>
+          <div className="row-gap" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div>
+              <div className="label" style={{ marginBottom: 2 }}>Software Updates</div>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                {data.updateState.available
+                  ? `Parachute v${data.updateState.latestVersion} is available`
+                  : `Parachute v${data.version}`}
+              </div>
+              <div className="list-row-sub" style={{ marginTop: 2 }}>
+                {data.updateState.error
+                  ? data.updateState.error
+                  : data.updateState.statusMessage || 'Check GitHub Releases for the latest version without losing any data.'}
+              </div>
+            </div>
+            <div className="row-gap">
+              {data.updateState.available && (
+                <button className="btn btn-primary" onClick={() => bridge.installUpdate()}>
+                  Update Now
+                </button>
+              )}
+              <button
+                className={data.updateState.available ? 'btn' : 'btn btn-primary'}
+                disabled={data.updateState.checking || data.updateState.downloading}
+                onClick={() => bridge.checkUpdates(true)}
+              >
+                <IconRefresh size={15} />
+                {data.updateState.checking ? 'Checking...' : 'Check for Updates'}
+              </button>
+            </div>
+          </div>
+
+          <div className="setting-row" style={{ marginTop: 10, paddingBottom: 0 }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>Check Automatically on Startup</div>
+              <div className="list-row-sub">Stays silent when up to date; shows a popup only when a newer version exists</div>
+            </div>
+            <button
+              className={`toggle${settings.autoCheckUpdates ? ' on' : ''}`}
+              onClick={() => bridge.updateSettings({ autoCheckUpdates: !settings.autoCheckUpdates })}
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
         </div>
 
         <div className="card" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>

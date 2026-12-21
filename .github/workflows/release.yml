@@ -75,11 +75,11 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          SDK_BIN="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_BIN" --licenses > /dev/null || true
+          "$SDK_BIN" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install UI dependencies and build web bundle
         run: |
@@ -89,8 +89,21 @@ jobs:
           mkdir -p android/app/src/main/assets/www
           cp -r ui/dist/* android/app/src/main/assets/www/
 
+      - name: Decode Android signing keystore if configured
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+            echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Compile release APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Rename release APK

@@ -15,25 +15,20 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        var startBackground = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
         var sendPaths = ExtractSendArgs(e.Args);
         _singleInstance = new Mutex(true, "Local\\CODE_AND_CHAOS_PARACHUTE_APP", out var isFirst);
         if (!isFirst)
         {
-            if (sendPaths.Count > 0)
-            {
-                SendArgsToExistingInstance(sendPaths);
-            }
-            else
-            {
-                SendArgsToExistingInstance(["__OPEN__"]);
-            }
+            if (sendPaths.Count > 0) SendArgsToExistingInstance(sendPaths);
+            else if (!startBackground) SendArgsToExistingInstance(["__OPEN__"]);
             Shutdown();
             return;
         }
 
-        _mainWindow = new MainWindow(sendPaths);
+        _mainWindow = new MainWindow(sendPaths, startBackground);
         MainWindow = _mainWindow;
-        _mainWindow.Show();
+        if (!startBackground) _mainWindow.Show();
 
         _pipeCts = new CancellationTokenSource();
         StartIpcServer(_pipeCts.Token);
@@ -73,13 +68,9 @@ public partial class App : System.Windows.Application
         for (int i = 0; i < args.Length; i++)
         {
             if (string.Equals(args[i], "--send", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-            {
                 list.Add(args[++i]);
-            }
             else if (File.Exists(args[i]) || Directory.Exists(args[i]))
-            {
                 list.Add(args[i]);
-            }
         }
         return list;
     }

@@ -19,6 +19,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var store: SettingsStore
     private lateinit var engine: ParachuteEngine
+    private lateinit var updater: UpdateManager
 
     private val pickFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris?.forEach { uri -> engine.addUri(uri) }
@@ -29,6 +30,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         store = SettingsStore(this)
+        updater = UpdateManager(this, "1.0.0") { pushState() }
         engine = ParachuteEngine(
             this,
             store,
@@ -55,6 +57,9 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/www/index.html")
         engine.start()
         handleShareIntent(intent)
+        if (store.autoCheckUpdates) {
+            webView.postDelayed({ updater.checkAsync(manual = false) }, 3000L)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -88,9 +93,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pushState() {
+        val snap = engine.buildSnapshot()
+        snap.put("updateState", updater.toJson())
         val stateJson = JSONObject().apply {
             put("type", "state")
-            put("payload", engine.buildSnapshot())
+            put("payload", snap)
         }.toString()
         runOnUiThread {
             webView.evaluateJavascript("window.__parachuteReceive && window.__parachuteReceive(${JSONObject.quote(stateJson)});", null)
@@ -153,6 +160,9 @@ class MainActivity : AppCompatActivity() {
                         "toggleFavorite" -> payload.optJSONObject("peer")?.let { engine.toggleFavorite(it) }
                         "removeFavorite" -> engine.removeFavorite(payload.optString("id"))
                         "clearHistory" -> { store.clearHistory(); pushState() }
+                        "checkUpdates" -> updater.checkAsync(payload.optBoolean("manual", true))
+                        "installUpdate" -> updater.downloadAndInstall()
+                        "dismissUpdate" -> updater.dismissPopup()
                         "copyText" -> {
                             val text = payload.optString("text")
                             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -174,6 +184,7 @@ class MainActivity : AppCompatActivity() {
             if (p.has("requirePin")) store.requirePin = p.optBoolean("requirePin")
             if (p.has("pinCode")) store.pinCode = p.optString("pinCode")
             if (p.has("clipboardAutoSync")) store.clipboardAutoSync = p.optBoolean("clipboardAutoSync")
+            if (p.has("autoCheckUpdates")) store.autoCheckUpdates = p.optBoolean("autoCheckUpdates")
             if (p.has("saveTextToHistory")) store.saveTextToHistory = p.optBoolean("saveTextToHistory")
             if (p.has("port")) {
                 val next = p.optInt("port", store.port)

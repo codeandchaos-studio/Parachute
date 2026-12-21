@@ -4,6 +4,8 @@ ui/dist/
 desktop-win/bin/
 desktop-win/obj/
 desktop-win/wwwroot/
+desktop-win/wwwroot.zip
+ui/tsconfig.tsbuildinfo
 installer-win/bin/
 installer-win/obj/
 installer-win/payload/
@@ -13,6 +15,9 @@ android/app/build/
 android/app/src/main/assets/www/
 android/local.properties
 release/
+*.jks
+*.keystore
+keystore.properties
 *.user
 *.suo
 *.log

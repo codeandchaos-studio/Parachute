@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Parachute Setup"
         Width="560"
-        Height="468"
+        Height="492"
         ResizeMode="NoResize"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -85,7 +85,8 @@
                 <CheckBox x:Name="DesktopShortcutBox" Content="Add a shortcut on my Desktop" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,9" />
                 <CheckBox x:Name="StartMenuBox" Content="Add Parachute to the Start Menu" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,9" />
                 <CheckBox x:Name="ContextMenuBox" Content="Add 'Send with Parachute' to right-click menu" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,9" />
-                <CheckBox x:Name="LaunchBox" Content="Open Parachute right after install" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,16" />
+                <CheckBox x:Name="AutoStartBox" Content="Start silently in background at Windows boot" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,9" />
+                <CheckBox x:Name="LaunchBox" Content="Open Parachute right after install" IsChecked="True" Foreground="#2E1065" FontSize="13" Margin="0,0,0,14" />
 
                 <Border CornerRadius="6" Height="10" Background="#EDE9FE" Margin="0,2,0,6" ClipToBounds="True">
                     <ProgressBar x:Name="InstallProgress" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Background="Transparent" Foreground="#7C3AED" Height="10" />

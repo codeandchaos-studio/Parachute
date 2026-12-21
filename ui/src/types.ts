@@ -113,8 +113,23 @@ export interface AppSettings {
   autoStart: boolean;
   contextMenuEnabled: boolean;
   clipboardAutoSync: boolean;
+  autoCheckUpdates: boolean;
   webShareEnabled: boolean;
   saveTextToHistory: boolean;
+}
+
+export interface UpdateState {
+  checking: boolean;
+  downloading: boolean;
+  progress: number; // 0..100
+  available: boolean;
+  showPopup: boolean;
+  latestVersion: string;
+  releaseNotes: string;
+  downloadSizeBytes: number;
+  lastCheckedAt: number;
+  statusMessage: string;
+  error?: string;
 }
 
 export interface QrShareState {
@@ -153,4 +168,5 @@ export interface AppSnapshot {
   activeTransfer?: ActiveTransfer | null;
   qrShare: QrShareState;
   directLink: DirectLinkState;
+  updateState: UpdateState;
 }

@@ -52,6 +52,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean("clipboardAutoSync", false)
         set(value) = prefs.edit().putBoolean("clipboardAutoSync", value).apply()
 
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean("autoCheckUpdates", true)
+        set(value) = prefs.edit().putBoolean("autoCheckUpdates", value).apply()
+
     var webShareEnabled: Boolean
         get() = prefs.getBoolean("webShareEnabled", true)
         set(value) = prefs.edit().putBoolean("webShareEnabled", value).apply()
@@ -112,6 +116,7 @@ class SettingsStore(context: Context) {
         put("autoStart", false)
         put("contextMenuEnabled", false)
         put("clipboardAutoSync", clipboardAutoSync)
+        put("autoCheckUpdates", autoCheckUpdates)
         put("webShareEnabled", webShareEnabled)
         put("saveTextToHistory", saveTextToHistory)
     }

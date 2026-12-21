@@ -52,6 +52,7 @@ let previewState: AppSnapshot = {
     autoStart: false,
     contextMenuEnabled: true,
     clipboardAutoSync: false,
+    autoCheckUpdates: true,
     webShareEnabled: true,
     saveTextToHistory: true,
   },
@@ -120,6 +121,18 @@ let previewState: AppSnapshot = {
     modeLabel: 'Local Wi-Fi',
     localIp: '192.168.1.42',
     hint: 'For router-free transfers, turn on Mobile Hotspot on Windows or Wi-Fi Direct on Android and connect the other device.',
+  },
+  updateState: {
+    checking: false,
+    downloading: false,
+    progress: 0,
+    available: false,
+    showPopup: false,
+    latestVersion: '',
+    releaseNotes: '',
+    downloadSizeBytes: 0,
+    lastCheckedAt: 0,
+    statusMessage: 'Ready to check for updates',
   },
 };
 
@@ -272,6 +285,23 @@ export function sendAction(action: string, payload: Record<string, unknown> = {}
     case 'clearHistory':
       previewState = { ...previewState, history: [] };
       break;
+    case 'checkUpdates':
+      previewState = {
+        ...previewState,
+        updateState: {
+          ...previewState.updateState,
+          checking: false,
+          lastCheckedAt: Date.now(),
+          statusMessage: 'You are up to date (v1.0.0)',
+        },
+      };
+      break;
+    case 'dismissUpdate':
+      previewState = {
+        ...previewState,
+        updateState: { ...previewState.updateState, showPopup: false },
+      };
+      break;
     default:
       break;
   }
@@ -310,6 +340,9 @@ export const bridge = {
   openHistoryItem: (id: string) => sendAction('openHistoryItem', { id }),
   clearHistory: () => sendAction('clearHistory'),
   updateSettings: (patch: Partial<AppSettings>) => sendAction('updateSettings', patch as Record<string, unknown>),
+  checkUpdates: (manual = true) => sendAction('checkUpdates', { manual }),
+  installUpdate: () => sendAction('installUpdate'),
+  dismissUpdate: () => sendAction('dismissUpdate'),
   copyText: (text: string) => sendAction('copyText', { text }),
   windowControl: (cmd: 'minimize' | 'maximize' | 'close' | 'drag') => sendAction('windowControl', { cmd }),
 };

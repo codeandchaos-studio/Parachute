@@ -49,12 +49,18 @@ public sealed class SettingsStore
         Favorites = Load<List<FavoriteDevice>>(FavoritesPath) ?? new List<FavoriteDevice>();
         History = Load<List<HistoryEntry>>(HistoryPath) ?? new List<HistoryEntry>();
         ApplyContextMenu(Settings.ContextMenuEnabled);
+        // Only overwrite boot auto-start when an existing settings file is present (respects Setup wizard choice on first run)
+        if (File.Exists(SettingsPath))
+        {
+            ApplyAutoStart(Settings.AutoStart);
+        }
     }
 
     public void SaveSettings()
     {
         Save(SettingsPath, Settings);
         ApplyContextMenu(Settings.ContextMenuEnabled);
+        ApplyAutoStart(Settings.AutoStart);
     }
 
     public void SaveFavorites() => Save(FavoritesPath, Favorites);
@@ -126,6 +132,27 @@ public sealed class SettingsStore
                 key.SetValue("Icon", $"\"{exe}\",0");
                 using var cmd = key.CreateSubKey("command");
                 cmd.SetValue("", $"\"{exe}\" --send \"%1\"");
+            }
+        }
+        catch { }
+    }
+
+    public static void ApplyAutoStart(bool enabled)
+    {
+        try
+        {
+            const string runKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            using var key = Registry.CurrentUser.OpenSubKey(runKeyPath, writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(runKeyPath);
+            if (!enabled)
+            {
+                key.DeleteValue("Parachute", throwOnMissingValue: false);
+                return;
+            }
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                key.SetValue("Parachute", $"\"{exe}\" --background");
             }
         }
         catch { }

@@ -20,8 +20,24 @@ public sealed class AppSettings
     [JsonPropertyName("autoStart")] public bool AutoStart { get; set; }
     [JsonPropertyName("contextMenuEnabled")] public bool ContextMenuEnabled { get; set; } = true;
     [JsonPropertyName("clipboardAutoSync")] public bool ClipboardAutoSync { get; set; }
+    [JsonPropertyName("autoCheckUpdates")] public bool AutoCheckUpdates { get; set; } = true;
     [JsonPropertyName("webShareEnabled")] public bool WebShareEnabled { get; set; } = true;
     [JsonPropertyName("saveTextToHistory")] public bool SaveTextToHistory { get; set; } = true;
+}
+
+public sealed class UpdateStateDto
+{
+    [JsonPropertyName("checking")] public bool Checking { get; set; }
+    [JsonPropertyName("downloading")] public bool Downloading { get; set; }
+    [JsonPropertyName("progress")] public int Progress { get; set; }
+    [JsonPropertyName("available")] public bool Available { get; set; }
+    [JsonPropertyName("showPopup")] public bool ShowPopup { get; set; }
+    [JsonPropertyName("latestVersion")] public string LatestVersion { get; set; } = "";
+    [JsonPropertyName("releaseNotes")] public string ReleaseNotes { get; set; } = "";
+    [JsonPropertyName("downloadSizeBytes")] public long DownloadSizeBytes { get; set; }
+    [JsonPropertyName("lastCheckedAt")] public long LastCheckedAt { get; set; }
+    [JsonPropertyName("statusMessage")] public string StatusMessage { get; set; } = "Ready to check for updates";
+    [JsonPropertyName("error")] public string? Error { get; set; }
 }
 
 public sealed class PeerDevice
@@ -163,4 +179,5 @@ public sealed class AppSnapshot
     [JsonPropertyName("activeTransfer")] public ActiveTransferDto? ActiveTransfer { get; set; }
     [JsonPropertyName("qrShare")] public QrShareDto QrShare { get; set; } = new();
     [JsonPropertyName("directLink")] public DirectLinkDto DirectLink { get; set; } = new();
+    [JsonPropertyName("updateState")] public UpdateStateDto UpdateState { get; set; } = new();
 }

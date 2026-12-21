@@ -10,6 +10,7 @@ import { FavoritesPanel } from './components/FavoritesPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TransferModal } from './components/TransferModal';
+import { UpdateModal } from './components/UpdateModal';
 import {
   IconCopy,
   IconHistory,
@@ -191,6 +192,9 @@ export function App() {
       </nav>
 
       {data.activeTransfer && <TransferModal transfer={data.activeTransfer} />}
+      {data.updateState?.showPopup && data.updateState.available && (
+        <UpdateModal update={data.updateState} currentVersion={data.version} />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
