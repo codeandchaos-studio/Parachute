@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import type { AppSnapshot } from '../types';
 import { bridge } from '../bridge';
-import { renderQrPath } from '../lib/qr';
+import { renderParachuteQrToCanvas } from '../lib/qr';
 import { IconCamera, IconCopy, IconRefresh, IconShield, IconX } from './Icons';
 
 interface Props {
@@ -15,12 +15,39 @@ export function QrDropPanel({ data, onNotify }: Props) {
   const [codeInput, setCodeInput] = useState('');
   const [scanningCam, setScanningCam] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
+  const [qrReady, setQrReady] = useState(false);
+  const [logoReady, setLogoReady] = useState(false);
 
   const rotatingRef = useRef(false);
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const logoImgRef = useRef<HTMLImageElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+
+  // Preload Parachute symbol once for the halftone-dot QR background
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => {
+      logoImgRef.current = img;
+      setLogoReady(true);
+    };
+    img.onerror = () => {
+      logoImgRef.current = null;
+      setLogoReady(true);
+    };
+    img.src = './brand/symbol.png';
+  }, []);
+
+  // Draw QR whenever URL or logo load state changes
+  useEffect(() => {
+    if (!data.qrShare.enabled || !data.qrShare.url || scanningCam) return;
+    const canvas = qrCanvasRef.current;
+    if (!canvas) return;
+    const ok = renderParachuteQrToCanvas(canvas, data.qrShare.url, logoImgRef.current);
+    setQrReady(ok);
+  }, [data.qrShare.enabled, data.qrShare.url, logoReady, scanningCam]);
 
   // Sync countdown accurately from server expiry with a single-fire rotation guard
   useEffect(() => {
@@ -74,7 +101,6 @@ export function QrDropPanel({ data, onNotify }: Props) {
       streamRef.current = stream;
       setScanningCam(true);
 
-      // Attach stream after video element renders
       window.setTimeout(() => {
         const video = videoRef.current;
         if (!video) return;
@@ -114,11 +140,6 @@ export function QrDropPanel({ data, onNotify }: Props) {
     }
   };
 
-  const qr = useMemo(
-    () => (data.qrShare.enabled && data.qrShare.url ? renderQrPath(data.qrShare.url) : null),
-    [data.qrShare.enabled, data.qrShare.url],
-  );
-
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = codeInput.trim();
@@ -134,8 +155,9 @@ export function QrDropPanel({ data, onNotify }: Props) {
         <div>
           <h1 className="section-title">QR Drop</h1>
           <p className="section-sub">
-            Show your rotating 60-second code, or scan with your{' '}
-            {data.platform === 'android' ? 'back camera' : 'front camera'}
+            {data.platform === 'android'
+              ? 'Scan your PC screen or let nearby devices scan this code'
+              : 'Show your rotating 60-second code, or scan with your front camera'}
           </p>
         </div>
         <div className="row-gap">
@@ -144,7 +166,7 @@ export function QrDropPanel({ data, onNotify }: Props) {
             onClick={() => (scanningCam ? stopCamera() : void startCameraScan())}
           >
             {scanningCam ? <IconX size={15} /> : <IconCamera size={15} />}
-            {scanningCam ? 'Close Scanner' : `Scan QR (${data.platform === 'android' ? 'Back Cam' : 'Front Cam'})`}
+            {scanningCam ? 'Close Scanner' : data.platform === 'android' ? 'Scan QR' : 'Scan QR (Front Cam)'}
           </button>
           <button className="btn" onClick={() => bridge.rotateQr()}>
             <IconRefresh size={15} /> Rotate
@@ -164,18 +186,36 @@ export function QrDropPanel({ data, onNotify }: Props) {
       )}
 
       <div className="radar-layout">
-        <div className="card-grad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, textAlign: 'center', padding: 22 }}>
+        <div
+          className="card-grad"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 14,
+            textAlign: 'center',
+            padding: 20,
+          }}
+        >
           {scanningCam ? (
             <div style={{ width: '100%', maxWidth: 420 }}>
               <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>
-                {data.platform === 'android' ? 'Point back camera at the PC QR code' : 'Show your phone QR code to the front camera'}
+                {data.platform === 'android'
+                  ? 'Point your camera at the PC QR code'
+                  : 'Show your phone QR code to the front camera'}
               </div>
               <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '2px solid var(--purple-primary)', background: '#120922' }}>
                 <video
                   ref={videoRef}
                   muted
                   playsInline
-                  style={{ width: '100%', display: 'block', maxHeight: 300, objectFit: 'cover', transform: data.platform === 'windows' ? 'scaleX(-1)' : undefined }}
+                  style={{
+                    width: '100%',
+                    display: 'block',
+                    maxHeight: 300,
+                    objectFit: 'cover',
+                    transform: data.platform === 'windows' ? 'scaleX(-1)' : undefined,
+                  }}
                 />
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
               </div>
@@ -185,13 +225,16 @@ export function QrDropPanel({ data, onNotify }: Props) {
                 </button>
               </div>
             </div>
-          ) : data.qrShare.enabled && qr ? (
+          ) : data.qrShare.enabled && data.qrShare.url ? (
             <>
               <div className="qr-box">
-                <svg width={212} height={212} viewBox={`0 0 ${qr.size} ${qr.size}`}>
-                  <rect width={qr.size} height={qr.size} fill="#FFFFFF" />
-                  <path d={qr.path} fill="#3B0764" />
-                </svg>
+                <canvas
+                  ref={qrCanvasRef}
+                  width={760}
+                  height={760}
+                  className="qr-canvas"
+                  aria-label="Parachute QR Drop code"
+                />
               </div>
               <div className="row-gap" style={{ justifyContent: 'center' }}>
                 <span className="tag">
@@ -203,7 +246,7 @@ export function QrDropPanel({ data, onNotify }: Props) {
                 <div className="progress-fill" style={{ width: `${Math.min(100, Math.round((secondsLeft / 60) * 100))}%` }} />
               </div>
               <div className="list-row" style={{ width: '100%', maxWidth: 380 }}>
-                <div className="list-row-main mono" style={{ fontSize: 12, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div className="list-row-main mono" style={{ fontSize: 12, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {data.qrShare.url}
                 </div>
                 <button
@@ -217,7 +260,10 @@ export function QrDropPanel({ data, onNotify }: Props) {
                   <IconCopy size={14} />
                 </button>
               </div>
-              <div className="peer-meta" style={{ maxWidth: 360 }}>
+              {!qrReady && (
+                <div className="tag warn">Link is too long for a compact QR code</div>
+              )}
+              <div className="peer-meta" style={{ maxWidth: 340 }}>
                 Scan with the other device's Parachute QR scanner or phone camera to grab {data.staged.length} queued item
                 {data.staged.length === 1 ? '' : 's'} immediately. Expired codes stop working after 60 seconds.
               </div>
@@ -253,7 +299,9 @@ export function QrDropPanel({ data, onNotify }: Props) {
               </div>
             </form>
             <div className="list-row-sub" style={{ marginTop: 10 }}>
-              If your PC has no webcam, paste the link shown on the other device.
+              {data.platform === 'android'
+                ? 'Paste the link shown on your PC if you prefer not to use the camera.'
+                : 'If your PC has no webcam, paste the link shown on the other device.'}
             </div>
           </div>
 

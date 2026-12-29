@@ -813,12 +813,22 @@ button {
 
 .qr-box {
   background: #ffffff;
-  border-radius: var(--radius-lg);
-  padding: 14px;
+  border-radius: 20px;
+  padding: 10px;
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 14px 34px rgba(59, 7, 100, 0.14);
+  max-width: 100%;
+}
+
+.qr-canvas {
+  width: 264px;
+  height: 264px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
 }
 
 .row-gap {
@@ -896,12 +906,22 @@ button {
 }
 
 @media (max-width: 740px) {
+  .top-deck { height: 56px; padding: 0 12px; }
+  .top-symbol { width: 32px; height: 32px; }
+  .top-brand-title { font-size: 15px; }
+  .top-brand-sub { font-size: 10px; }
+  .status-chip { padding: 5px 9px; font-size: 11px; }
   .side-rail { display: none; }
   .bottom-dock { display: flex; }
   .top-status .hide-sm { display: none; }
   .win-controls { display: none; }
-  .main-view { padding: 14px 12px 18px; }
+  .main-view { padding: 14px 12px 20px; overflow-x: hidden; }
+  .section-title { font-size: 20px; }
+  .section-header { gap: 10px; margin-bottom: 12px; }
+  .qr-canvas { width: min(260px, 72vw); }
   .grid-2 { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: 1fr; }
+  .list-row { flex-wrap: wrap; gap: 8px; }
   .toast {
     bottom: 78px;
     right: 12px;

@@ -8,9 +8,10 @@ import { IconFolder, IconRefresh, IconUpload } from './Icons';
 interface Props {
   data: AppSnapshot;
   onNotify: (msg: string) => void;
+  onOpenGuide: () => void;
 }
 
-export function SettingsPanel({ data, onNotify }: Props) {
+export function SettingsPanel({ data, onNotify, onOpenGuide }: Props) {
   const { settings } = data;
   const [aliasDraft, setAliasDraft] = useState(settings.alias);
   const [portDraft, setPortDraft] = useState(String(settings.port));
@@ -163,20 +164,28 @@ export function SettingsPanel({ data, onNotify }: Props) {
           <div className="label">Receiving & Smart Storage</div>
           <div className="setting-row">
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>Default Download Folder</div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>
+                {data.platform === 'android' ? 'Saved Files Location' : 'Default Download Folder'}
+              </div>
               <div className="list-row-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {settings.downloadFolder}
               </div>
             </div>
-            <button className="btn btn-sm" onClick={() => bridge.pickDownloadFolder()}>
-              <IconFolder size={14} /> Change
-            </button>
+            {data.platform !== 'android' && (
+              <button className="btn btn-sm" onClick={() => bridge.pickDownloadFolder()}>
+                <IconFolder size={14} /> Change
+              </button>
+            )}
           </div>
 
           <div className="setting-row">
             <div>
               <div style={{ fontSize: 13, fontWeight: 700 }}>Smart Auto-Sort</div>
-              <div className="list-row-sub">Sort photos to Pictures, videos to Videos, docs to Documents</div>
+              <div className="list-row-sub">
+                {data.platform === 'android'
+                  ? 'Sorts into Pictures, Movies, Music, Documents, Programs & Compressed'
+                  : 'Sorts into Pictures, Videos, Music, Documents, Programs & Compressed'}
+              </div>
             </div>
             <button
               className={`toggle${settings.smartAutoSort ? ' on' : ''}`}
@@ -288,7 +297,9 @@ export function SettingsPanel({ data, onNotify }: Props) {
         </div>
 
         <div className="card">
-          <div className="label">Network & OS Integration</div>
+          <div className="label">
+            {data.platform === 'android' ? 'Network & Android Shortcuts' : 'Network & OS Integration'}
+          </div>
           <div className="grid-2" style={{ marginBottom: 10 }}>
             <div>
               <label className="label" htmlFor="net-port">Port (TCP & UDP)</label>
@@ -354,6 +365,25 @@ export function SettingsPanel({ data, onNotify }: Props) {
               </div>
             </>
           )}
+
+          {data.platform === 'android' && (
+            <>
+              <div className="setting-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Quick Settings Tile</div>
+                  <div className="list-row-sub">Pull down your phone shade and tap Edit to add Parachute for instant access</div>
+                </div>
+                <span className="tag ok">Ready</span>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Android Share Sheet</div>
+                  <div className="list-row-sub">Share photos, videos, APKs, or links from any app directly to Parachute</div>
+                </div>
+                <span className="tag ok">Enabled</span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="card-grad" style={{ gridColumn: '1 / -1' }}>
@@ -404,10 +434,13 @@ export function SettingsPanel({ data, onNotify }: Props) {
 
         <div className="card" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <img className="brand-lockup-banner" src="./brand/lockup.png" alt="Parachute - Files, Free to Fly." />
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>CODE &amp; CHAOS</div>
             <div className="peer-meta">we build stuff. | Free forever, zero tracking, local-first</div>
-            <div className="peer-meta">Version {data.version}</div>
+            <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
+              <button className="btn btn-sm" onClick={onOpenGuide}>How to Connect</button>
+              <span className="tag mono">v{data.version}</span>
+            </div>
           </div>
         </div>
       </div>

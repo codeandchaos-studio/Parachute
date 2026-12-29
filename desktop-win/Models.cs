@@ -23,6 +23,7 @@ public sealed class AppSettings
     [JsonPropertyName("autoCheckUpdates")] public bool AutoCheckUpdates { get; set; } = true;
     [JsonPropertyName("webShareEnabled")] public bool WebShareEnabled { get; set; } = true;
     [JsonPropertyName("saveTextToHistory")] public bool SaveTextToHistory { get; set; } = true;
+    [JsonPropertyName("hasSeenWelcome")] public bool HasSeenWelcome { get; set; } = false;
 }
 
 public sealed class UpdateStateDto
@@ -69,6 +70,7 @@ public sealed class StagedItem
     [JsonPropertyName("preview")] public string? Preview { get; set; }
     [JsonPropertyName("thumbDataUrl")] public string? ThumbDataUrl { get; set; }
     [JsonPropertyName("pageCount")] public int? PageCount { get; set; }
+    [JsonPropertyName("lastModifiedMs")] public long? LastModifiedMs { get; set; }
     [JsonPropertyName("localPath")] public string? LocalPath { get; set; }
 }
 
@@ -99,6 +101,8 @@ public sealed class HistoryEntry
     [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
     [JsonPropertyName("savedPath")] public string? SavedPath { get; set; }
     [JsonPropertyName("savedFolder")] public string? SavedFolder { get; set; }
+    [JsonPropertyName("savedUri")] public string? SavedUri { get; set; }
+    [JsonPropertyName("category")] public string? Category { get; set; }
     [JsonPropertyName("fileType")] public string? FileType { get; set; }
     [JsonPropertyName("batchLabel")] public string? BatchLabel { get; set; }
     [JsonPropertyName("textPreview")] public string? TextPreview { get; set; }

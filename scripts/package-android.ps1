@@ -7,7 +7,18 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Pkg = Get-Content (Join-Path $Root "package.json") -Raw | ConvertFrom-Json
 $Version = $Pkg.version
 $ReleaseDir = Join-Path $Root "release"
-New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+$AndroidReleaseDir = Join-Path $ReleaseDir "android"
+$AndroidOlderDir = Join-Path $AndroidReleaseDir "older"
+New-Item -ItemType Directory -Force -Path $ReleaseDir, $AndroidReleaseDir, $AndroidOlderDir | Out-Null
+
+# Move any older Android APKs into release/android/older/
+Get-ChildItem $ReleaseDir -File -Filter "Parachute-*.apk" | ForEach-Object {
+    $Target = if ($_.Name -eq "Parachute-$Version.apk") { Join-Path $AndroidReleaseDir $_.Name } else { Join-Path $AndroidOlderDir $_.Name }
+    Move-Item $_.FullName $Target -Force
+}
+Get-ChildItem $AndroidReleaseDir -File -Filter "Parachute-*.apk" | Where-Object { $_.Name -ne "Parachute-$Version.apk" } | ForEach-Object {
+    Move-Item $_.FullName (Join-Path $AndroidOlderDir $_.Name) -Force
+}
 
 Write-Host "==> Packaging Parachute v$Version for Android"
 
@@ -70,13 +81,17 @@ if (-not (Test-Path $ApkSrc)) {
     throw "Expected APK not found at $ApkSrc"
 }
 
-$ApkDst = Join-Path $ReleaseDir "Parachute-$Version.apk"
+$ApkDst = Join-Path $AndroidReleaseDir "Parachute-$Version.apk"
 Copy-Item $ApkSrc $ApkDst -Force
 
 Write-Host "==> Updating SHA256SUMS.txt..."
 $SumFile = Join-Path $ReleaseDir "SHA256SUMS.txt"
+$WinReleaseDir = Join-Path $ReleaseDir "windows"
+$LatestFiles = @()
+if (Test-Path $WinReleaseDir) { $LatestFiles += Get-ChildItem $WinReleaseDir -File -Filter "Parachute-*.exe" }
+if (Test-Path $AndroidReleaseDir) { $LatestFiles += Get-ChildItem $AndroidReleaseDir -File -Filter "Parachute-*.apk" }
 $Lines = @()
-Get-ChildItem $ReleaseDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
+$LatestFiles | Sort-Object Name | ForEach-Object {
     $Hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $Lines += "$Hash  $($_.Name)"
 }

@@ -8,7 +8,18 @@ $Pkg = Get-Content (Join-Path $Root "package.json") -Raw | ConvertFrom-Json
 $Version = $Pkg.version
 
 $ReleaseDir = Join-Path $Root "release"
-New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+$WinReleaseDir = Join-Path $ReleaseDir "windows"
+$WinOlderDir = Join-Path $WinReleaseDir "older"
+New-Item -ItemType Directory -Force -Path $ReleaseDir, $WinReleaseDir, $WinOlderDir | Out-Null
+
+# Move any older Windows binaries into release/windows/older/
+Get-ChildItem $ReleaseDir -File -Filter "Parachute-*.exe" | ForEach-Object {
+    $Target = if ($_.Name -like "*-$Version.exe") { Join-Path $WinReleaseDir $_.Name } else { Join-Path $WinOlderDir $_.Name }
+    Move-Item $_.FullName $Target -Force
+}
+Get-ChildItem $WinReleaseDir -File -Filter "Parachute-*.exe" | Where-Object { $_.Name -notlike "*-$Version.exe" } | ForEach-Object {
+    Move-Item $_.FullName (Join-Path $WinOlderDir $_.Name) -Force
+}
 
 Write-Host "==> Packaging Parachute v$Version for Windows"
 
@@ -46,7 +57,7 @@ dotnet publish (Join-Path $Root "desktop-win\Parachute.Win.csproj") `
 if ($LASTEXITCODE -ne 0) { throw "Portable Windows build failed." }
 
 $PortableSrc = Join-Path $WinPublishDir "Parachute.exe"
-$PortableDst = Join-Path $ReleaseDir "Parachute-Portable-$Version.exe"
+$PortableDst = Join-Path $WinReleaseDir "Parachute-Portable-$Version.exe"
 Copy-Item $PortableSrc $PortableDst -Force
 
 Write-Host "==> Embedding portable executable into custom Parachute Setup installer..."
@@ -73,13 +84,17 @@ dotnet publish (Join-Path $Root "installer-win\Parachute.Setup.csproj") `
 if ($LASTEXITCODE -ne 0) { throw "Windows Setup installer build failed." }
 
 $SetupSrc = Join-Path $SetupPublishDir "Parachute-Setup.exe"
-$SetupDst = Join-Path $ReleaseDir "Parachute-Setup-$Version.exe"
+$SetupDst = Join-Path $WinReleaseDir "Parachute-Setup-$Version.exe"
 Copy-Item $SetupSrc $SetupDst -Force
 
 Write-Host "==> Updating SHA256SUMS.txt..."
 $SumFile = Join-Path $ReleaseDir "SHA256SUMS.txt"
+$AndroidReleaseDir = Join-Path $ReleaseDir "android"
+$LatestFiles = @()
+if (Test-Path $WinReleaseDir) { $LatestFiles += Get-ChildItem $WinReleaseDir -File -Filter "Parachute-*.exe" }
+if (Test-Path $AndroidReleaseDir) { $LatestFiles += Get-ChildItem $AndroidReleaseDir -File -Filter "Parachute-*.apk" }
 $Lines = @()
-Get-ChildItem $ReleaseDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
+$LatestFiles | Sort-Object Name | ForEach-Object {
     $Hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $Lines += "$Hash  $($_.Name)"
 }

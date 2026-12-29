@@ -1,8 +1,10 @@
 <resources>
     <style name="Theme.Parachute" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="android:statusBarColor">#5B21B6</item>
+        <item name="android:statusBarColor">#4C1D95</item>
         <item name="android:navigationBarColor">#F3E8FF</item>
         <item name="android:windowBackground">#FAF8FF</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
     </style>
 </resources>

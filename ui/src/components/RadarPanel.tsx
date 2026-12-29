@@ -264,9 +264,11 @@ export function RadarPanel({ data, onNotify, onGoSend, onGoQr }: Props) {
               <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => bridge.pickFiles()}>
                 <IconFile size={16} /> Pick Files to Send
               </button>
-              <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => bridge.pickFolder()}>
-                <IconFolder size={16} /> Pick a Folder
-              </button>
+              {data.platform !== 'android' && (
+                <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => bridge.pickFolder()}>
+                  <IconFolder size={16} /> Pick a Folder
+                </button>
+              )}
               <button
                 className="btn"
                 style={{ justifyContent: 'flex-start' }}
@@ -329,7 +331,7 @@ export function RadarPanel({ data, onNotify, onGoSend, onGoQr }: Props) {
             </div>
             <div className="row-gap" style={{ marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => bridge.openDownloadFolder()}>
-                <IconFolder size={14} /> Open Downloads
+                <IconFolder size={14} /> {data.platform === 'android' ? 'Open Saved Files' : 'Open Downloads'}
               </button>
               {data.directLink.hotspotDetected && (
                 <span className="tag ok">Direct Hotspot Ready</span>

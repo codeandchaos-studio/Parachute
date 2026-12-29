@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -18,9 +20,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -49,12 +56,24 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        // Ensure crisp status bar clock/icons on purple header and dark nav icons on light bottom bar
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        insetsController.isAppearanceLightStatusBars = false
+        insetsController.isAppearanceLightNavigationBars = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = 0xFF4C1D95.toInt()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = 0xFFF3E8FF.toInt()
+        }
+
         val appVersion = try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
         } catch (_: Exception) {
-            "1.0.0"
+            "1.0.1"
         }
 
         store = SettingsStore(this)
@@ -62,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         engine = ParachuteEngine(
             this,
             store,
+            appVersion,
             onStateChanged = { pushState() },
             onClipboardReceived = { text ->
                 runOnUiThread {
@@ -146,7 +166,37 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setContentView(webView)
+        // Safe-area root container: reserves exact top status-bar / camera cutout and bottom nav-bar heights
+        // so the phone's top bar and gesture navigation are ALWAYS visible on every Android phone.
+        val statusBarBg = View(this).apply {
+            setBackgroundColor(0xFF4C1D95.toInt())
+        }
+        val navBarBg = View(this).apply {
+            setBackgroundColor(0xFFF3E8FF.toInt())
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFAF8FF.toInt())
+            addView(statusBarBg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+            addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(navBarBg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            statusBarBg.layoutParams = statusBarBg.layoutParams.apply { height = bars.top }
+            navBarBg.layoutParams = navBarBg.layoutParams.apply {
+                height = maxOf(bars.bottom, ime.bottom)
+            }
+            v.setPadding(bars.left, 0, bars.right, 0)
+            windowInsets
+        }
+
+        setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         // Serve bundled assets over https://app.parachute.local so ES modules load cleanly with zero file:// CORS blocks
         webView.loadUrl("$APP_ORIGIN/index.html")
         engine.start()
@@ -279,21 +329,8 @@ class MainActivity : AppCompatActivity() {
                         "dismissTransfer" -> engine.dismissTransfer()
                         "toggleFavorite" -> payload.optJSONObject("peer")?.let { engine.toggleFavorite(it) }
                         "removeFavorite" -> engine.removeFavorite(payload.optString("id"))
-                        "openHistoryItem", "openHistoryFolder" -> {
-                            try {
-                                val open = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "*/*")
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                startActivity(open)
-                            } catch (_: Exception) {
-                                try {
-                                    startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    })
-                                } catch (_: Exception) {}
-                            }
-                        }
+                        "openHistoryItem" -> openHistoryItem(payload.optString("id"))
+                        "openHistoryFolder", "openDownloadFolder" -> openDownloadsFolder()
                         "clearHistory" -> { store.clearHistory(); pushState() }
                         "checkUpdates" -> updater.checkAsync(payload.optBoolean("manual", true))
                         "installUpdate" -> updater.downloadAndInstall()
@@ -310,6 +347,45 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        private fun openHistoryItem(id: String) {
+            try {
+                val history = store.getHistory()
+                for (i in 0 until history.length()) {
+                    val entry = history.getJSONObject(i)
+                    if (entry.optString("id") == id) {
+                        val savedUri = entry.optString("savedUri")
+                        val mime = entry.optString("fileType").ifBlank { "*/*" }
+                        if (savedUri.isNotBlank()) {
+                            val open = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(Uri.parse(savedUri), mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(open)
+                            return
+                        }
+                        break
+                    }
+                }
+            } catch (_: Exception) {}
+            openDownloadsFolder()
+        }
+
+        private fun openDownloadsFolder() {
+            try {
+                val open = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "*/*")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(open)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    })
+                } catch (_: Exception) {}
+            }
+        }
+
         private fun applySettings(p: JSONObject) {
             var restart = false
             if (p.has("alias")) store.alias = p.optString("alias")
@@ -321,6 +397,7 @@ class MainActivity : AppCompatActivity() {
             if (p.has("clipboardAutoSync")) store.clipboardAutoSync = p.optBoolean("clipboardAutoSync")
             if (p.has("autoCheckUpdates")) store.autoCheckUpdates = p.optBoolean("autoCheckUpdates")
             if (p.has("saveTextToHistory")) store.saveTextToHistory = p.optBoolean("saveTextToHistory")
+            if (p.has("hasSeenWelcome")) store.hasSeenWelcome = p.optBoolean("hasSeenWelcome")
             if (p.has("port")) {
                 val next = p.optInt("port", store.port)
                 if (next != store.port) { store.port = next; restart = true }

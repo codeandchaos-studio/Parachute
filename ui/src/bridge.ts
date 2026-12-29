@@ -55,6 +55,7 @@ let previewState: AppSnapshot = {
     autoCheckUpdates: true,
     webShareEnabled: true,
     saveTextToHistory: true,
+    hasSeenWelcome: true,
   },
   peers: [
     {

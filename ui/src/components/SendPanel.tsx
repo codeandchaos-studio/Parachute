@@ -97,14 +97,20 @@ export function SendPanel({ data, onNotify, onGoQr }: Props) {
             }}
           >
             <div style={{ fontSize: 16.5, fontWeight: 800 }}>Choose what to share</div>
-            <div className="section-sub">Pick files or folders, drop items here, or right-click any file in Windows Explorer</div>
+            <div className="section-sub">
+              {data.platform === 'android'
+                ? 'Pick files, photos, or screenshots, or share straight from any app using the Android Share Sheet'
+                : 'Pick files or folders, drop items here, or right-click any file in Windows Explorer'}
+            </div>
             <div className="row-gap" style={{ marginTop: 4, justifyContent: 'center' }}>
               <button className="btn btn-primary" onClick={() => bridge.pickFiles()}>
                 <IconFile size={16} /> Add Files
               </button>
-              <button className="btn" onClick={() => bridge.pickFolder()}>
-                <IconFolder size={16} /> Add Folder
-              </button>
+              {data.platform !== 'android' && (
+                <button className="btn" onClick={() => bridge.pickFolder()}>
+                  <IconFolder size={16} /> Add Folder
+                </button>
+              )}
               <button className="btn" onClick={() => { bridge.sendLatestScreenshot(); onNotify('Grabbing latest screenshot'); }}>
                 <IconCamera size={16} /> Screenshot
               </button>

@@ -474,6 +474,7 @@ public partial class MainWindow : Window
         if (patch["clipboardAutoSync"] != null) _store.Settings.ClipboardAutoSync = patch["clipboardAutoSync"]!.GetValue<bool>();
         if (patch["autoCheckUpdates"] != null) _store.Settings.AutoCheckUpdates = patch["autoCheckUpdates"]!.GetValue<bool>();
         if (patch["saveTextToHistory"] != null) _store.Settings.SaveTextToHistory = patch["saveTextToHistory"]!.GetValue<bool>();
+        if (patch["hasSeenWelcome"] != null) _store.Settings.HasSeenWelcome = patch["hasSeenWelcome"]!.GetValue<bool>();
         if (patch["port"] != null)
         {
             var next = patch["port"]!.GetValue<int>();

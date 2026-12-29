@@ -68,6 +68,7 @@ export function HistoryPanel({ data, onNotify }: Props) {
                       {entry.direction === 'receive' ? 'Received' : 'Sent'}
                     </span>
                     <span className="list-row-title">{labelName}</span>
+                    {entry.category && <span className="tag">{entry.category}</span>}
                     {entry.batchLabel && <span className="tag">{entry.batchLabel}</span>}
                   </div>
                   <div className="list-row-sub">

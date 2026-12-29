@@ -6,6 +6,7 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import org.bouncycastle.asn1.x500.X500Name
@@ -18,9 +19,11 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.math.BigInteger
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -65,9 +68,24 @@ data class StagedFile(
 class ParachuteEngine(
     private val context: Context,
     private val store: SettingsStore,
+    private val appVersion: String,
     private val onStateChanged: () -> Unit,
     private val onClipboardReceived: (String) -> Unit,
 ) {
+    companion object {
+        private const val IO_BUFFER_BYTES = 256 * 1024
+        private const val FREE_SPACE_RESERVE_BYTES = 64L * 1024 * 1024
+        private const val PROGRESS_THROTTLE_MS = 150L
+    }
+
+    private class IncomingFileState(
+        val partFile: File,
+        val lock: Any = Any(),
+        var maxWrittenEnd: Long = 0L,
+        var published: Boolean = false,
+        var textPreview: String? = null,
+    )
+
     private class IncomingSession(
         val sessionId: String,
         val peer: JSONObject,
@@ -78,8 +96,14 @@ class ParachuteEngine(
     ) {
         val decision = CompletableFuture<Boolean>()
         val completed = HashSet<String>()
+        val fileStates = ConcurrentHashMap<String, IncomingFileState>()
         @Volatile var bytesReceived: Long = 0
+        @Volatile var lastUiPushMs: Long = 0
         @Volatile var cancelled: Boolean = false
+    }
+
+    private val stagingDir: File by lazy {
+        File(context.cacheDir, "incoming").apply { mkdirs() }
     }
 
     private val executor = Executors.newCachedThreadPool()
@@ -108,7 +132,52 @@ class ParachuteEngine(
         sslContext = pair.first
         fingerprint = pair.second
         installTrustAll()
+        cleanupOrphanedParts()
         rotateQrToken(notify = false)
+    }
+
+    private fun cleanupOrphanedParts() {
+        try {
+            stagingDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".part")) f.delete()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun cleanupSessionParts(session: IncomingSession) {
+        session.fileStates.values.forEach { st ->
+            try { if (st.partFile.exists()) st.partFile.delete() } catch (_: Exception) {}
+        }
+        session.fileStates.clear()
+    }
+
+    private fun getAvailableStorageBytes(): Long {
+        return try {
+            val path = Environment.getExternalStorageDirectory()
+            val stat = StatFs(path.absolutePath)
+            stat.availableBytes
+        } catch (_: Exception) {
+            Long.MAX_VALUE
+        }
+    }
+
+    private fun getActiveIpv4Interfaces(): List<Pair<NetworkInterface, Inet4Address>> {
+        val result = ArrayList<Pair<NetworkInterface, Inet4Address>>()
+        try {
+            val ifaces = NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val ni = ifaces.nextElement()
+                if (!ni.isUp || ni.isLoopback || ni.isVirtual) continue
+                val addrs = ni.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val a = addrs.nextElement()
+                    if (a is Inet4Address && !a.isLoopbackAddress && !a.isLinkLocalAddress) {
+                        result.add(ni to a)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return result
     }
 
     fun rotateQrToken(notify: Boolean = true) {
@@ -184,7 +253,19 @@ class ParachuteEngine(
             val group = InetAddress.getByName(store.multicastAddress)
             val ms = MulticastSocket(store.port).apply {
                 reuseAddress = true
-                joinGroup(group)
+            }
+            val groupSock = InetSocketAddress(group, store.port)
+            val ifaces = getActiveIpv4Interfaces()
+            var joinedAny = false
+            for ((ni, _) in ifaces) {
+                try {
+                    ms.joinGroup(groupSock, ni)
+                    joinedAny = true
+                } catch (_: Exception) {}
+            }
+            if (!joinedAny) {
+                @Suppress("DEPRECATION")
+                ms.joinGroup(group)
             }
             multicastSocket = ms
             val buf = ByteArray(8192)
@@ -205,11 +286,26 @@ class ParachuteEngine(
         try {
             val payload = buildRegisterJson(announce = true).toString().toByteArray(Charsets.UTF_8)
             val group = InetAddress.getByName(store.multicastAddress)
-            DatagramSocket().use { sock ->
-                repeat(bursts) { idx ->
-                    try { sock.send(DatagramPacket(payload, payload.size, group, store.port)) } catch (_: Exception) {}
-                    if (idx + 1 < bursts) Thread.sleep(70)
+            val ifaces = getActiveIpv4Interfaces()
+            repeat(bursts) { idx ->
+                if (ifaces.isEmpty()) {
+                    try {
+                        DatagramSocket().use { sock ->
+                            sock.send(DatagramPacket(payload, payload.size, group, store.port))
+                        }
+                    } catch (_: Exception) {}
+                } else {
+                    for ((ni, _) in ifaces) {
+                        try {
+                            MulticastSocket().use { ms ->
+                                ms.networkInterface = ni
+                                ms.timeToLive = 4
+                                ms.send(DatagramPacket(payload, payload.size, group, store.port))
+                            }
+                        } catch (_: Exception) {}
+                    }
                 }
+                if (idx + 1 < bursts) Thread.sleep(70)
             }
         } catch (_: Exception) {}
     }
@@ -416,7 +512,11 @@ class ParachuteEngine(
                 method == "POST" && path == "/api/parachute/v2/prepare-upload" -> handlePrepareUpload(input, contentLength, remoteIp, output)
                 method == "POST" && path == "/api/parachute/v2/upload" -> handleUpload(input, contentLength, query, output)
                 method == "POST" && path == "/api/parachute/v2/cancel" -> {
-                    incomingSessions.remove(query["sessionId"] ?: "")?.let { it.cancelled = true; it.decision.complete(false) }
+                    incomingSessions.remove(query["sessionId"] ?: "")?.let {
+                        it.cancelled = true
+                        it.decision.complete(false)
+                        cleanupSessionParts(it)
+                    }
                     activeTransfer?.put("status", "cancelled")
                     onStateChanged()
                     sendText(output, 200, "OK", "text/plain")
@@ -470,6 +570,12 @@ class ParachuteEngine(
             files[id] = f
             tokens[id] = UUID.randomUUID().toString()
             total += f.optLong("size", 0)
+        }
+
+        val freeBytes = getAvailableStorageBytes()
+        if (total > 0 && freeBytes != Long.MAX_VALUE && total + FREE_SPACE_RESERVE_BYTES > freeBytes) {
+            sendText(output, 507, "Not enough free storage on this phone", "text/plain")
+            return
         }
 
         val sid = UUID.randomUUID().toString()
@@ -549,102 +655,271 @@ class ParachuteEngine(
         val token = query["token"] ?: ""
         val expectedHash = query["sha256"] ?: ""
         val offset = query["offset"]?.toLongOrNull() ?: 0L
+        if (offset < 0) { sendText(output, 400, "Invalid offset", "text/plain"); return }
 
         val session = incomingSessions[sid] ?: run { sendText(output, 403, "No session", "text/plain"); return }
         if (session.tokens[fileId] != token) { sendText(output, 403, "Bad token", "text/plain"); return }
+        if (session.cancelled) { sendText(output, 499, "Cancelled", "text/plain"); return }
         val meta = session.files[fileId] ?: run { sendText(output, 404, "No file", "text/plain"); return }
         val fileName = sanitizeFileName(meta.optString("fileName", "received-file"))
         val mime = meta.optString("fileType", "application/octet-stream")
         val totalSize = meta.optLong("size", contentLength)
+        val lastModifiedMs = meta.optLong("lastModifiedMs", 0L)
+
+        // Strict size guard so a transfer can never write more bytes than announced
+        if (totalSize > 0 && contentLength > 0 && offset + contentLength > totalSize) {
+            sendText(output, 400, "More data than announced", "text/plain")
+            return
+        }
+
+        val safeSid = sid.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val safeFid = fileId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val fileState = session.fileStates.getOrPut(fileId) {
+            IncomingFileState(File(stagingDir, "$safeSid-$safeFid.part"))
+        }
 
         try {
-            val chunkBytes = readBodyBytes(input, contentLength)
-            if (expectedHash.isNotEmpty()) {
-                val actual = MessageDigest.getInstance("SHA-256").digest(chunkBytes).joinToString("") { "%02X".format(it) }
-                if (!actual.equals(expectedHash, ignoreCase = true)) {
-                    sendText(output, 422, "Chunk hash mismatch", "text/plain")
+            var writtenThisReq = 0L
+            var shouldPublish = false
+            val md = if (expectedHash.isNotEmpty()) MessageDigest.getInstance("SHA-256") else null
+
+            // Write directly into ONE persistent .part file at the exact offset (never inserts duplicate MediaStore rows).
+            // For chunked uploads with sha256, buffer into a bounded temp chunk only to verify before seeking/writing.
+            synchronized(fileState.lock) {
+                if (fileState.published) {
+                    sendText(output, 200, "OK", "text/plain")
                     return
+                }
+                if (expectedHash.isNotEmpty()) {
+                    // Single chunk (typically 2 MB) verified before touching the .part file
+                    val chunkBytes = readBodyBytes(input, contentLength)
+                    val actual = md!!.digest(chunkBytes).joinToString("") { "%02X".format(it) }
+                    if (!actual.equals(expectedHash, ignoreCase = true)) {
+                        sendText(output, 422, "Chunk hash mismatch", "text/plain")
+                        return
+                    }
+                    RandomAccessFile(fileState.partFile, "rw").use { raf ->
+                        raf.seek(offset)
+                        raf.write(chunkBytes)
+                    }
+                    writtenThisReq = chunkBytes.size.toLong()
+                    if (mime.startsWith("text/") && totalSize < 65536 && offset == 0L) {
+                        fileState.textPreview = String(chunkBytes, Charsets.UTF_8)
+                    }
+                } else {
+                    // Single-stream upload: stream straight from socket -> disk with 256 KB buffer (zero RAM spikes!)
+                    RandomAccessFile(fileState.partFile, "rw").use { raf ->
+                        raf.seek(offset)
+                        val buf = ByteArray(IO_BUFFER_BYTES)
+                        var remaining = if (contentLength > 0) contentLength else Long.MAX_VALUE
+                        val textCapture = if (mime.startsWith("text/") && totalSize < 65536 && offset == 0L) ByteArrayOutputStream() else null
+                        while (remaining > 0) {
+                            if (session.cancelled) throw IllegalStateException("Cancelled")
+                            val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                            val n = input.read(buf, 0, toRead)
+                            if (n <= 0) break
+                            raf.write(buf, 0, n)
+                            textCapture?.write(buf, 0, n)
+                            writtenThisReq += n
+                            if (contentLength > 0) remaining -= n
+                        }
+                        if (textCapture != null && textCapture.size() > 0) {
+                            fileState.textPreview = textCapture.toString("UTF-8")
+                        }
+                    }
+                }
+
+                // Update contiguous progress without double-counting retried chunks
+                val newEnd = offset + writtenThisReq
+                if (newEnd > fileState.maxWrittenEnd) {
+                    val delta = newEnd - fileState.maxWrittenEnd
+                    fileState.maxWrittenEnd = newEnd
+                    session.bytesReceived += delta
+                }
+
+                val isComplete = if (expectedHash.isEmpty()) true else (fileState.maxWrittenEnd >= totalSize)
+                if (isComplete) {
+                    fileState.published = true
+                    shouldPublish = true
                 }
             }
 
-            val relFolder = resolveReceiveFolder(mime)
-            openDownloadOutput(fileName, mime).use { os -> os.write(chunkBytes) }
-            session.bytesReceived += chunkBytes.size
-            val done = expectedHash.isEmpty() || (offset + chunkBytes.size >= totalSize)
-            if (done) {
-                session.completed.add(fileId)
-                val preview = meta.optString("preview", "").ifEmpty {
-                    if (mime.startsWith("text/") && chunkBytes.size < 65536) String(chunkBytes, Charsets.UTF_8) else ""
-                }.takeIf { it.isNotEmpty() }
+            if (shouldPublish) {
+                val relFolder = resolveReceiveFolder(fileName, mime)
+                val category = resolveSortCategory(fileName, mime)
+                val savedUri = publishStagedFile(fileState.partFile, fileName, mime, relFolder, lastModifiedMs)
+                try { fileState.partFile.delete() } catch (_: Exception) {}
 
-                // Record each received file individually with exact folder path and batch label
-                store.addHistory(JSONObject().apply {
-                    put("id", "$sid-$fileId")
-                    put("direction", "receive")
-                    put("peerAlias", session.peer.optString("alias"))
-                    put("peerAvatar", session.peer.optString("avatar", "boy_01.png"))
-                    put("peerIp", session.peer.optString("ip"))
-                    put("fileNames", JSONArray().put(fileName))
-                    put("totalBytes", totalSize)
-                    put("status", "done")
-                    put("timestamp", System.currentTimeMillis())
-                    put("savedPath", "$relFolder/$fileName")
-                    put("savedFolder", relFolder)
-                    put("fileType", mime)
-                    if (session.files.size > 1) put("batchLabel", "${session.completed.size} of ${session.files.size}")
-                    if (store.saveTextToHistory && preview != null) put("textPreview", preview)
-                })
+                val preview = meta.optString("preview", "").ifEmpty { fileState.textPreview ?: "" }.takeIf { it.isNotEmpty() }
+                synchronized(session.completed) {
+                    session.completed.add(fileId)
+                    val batchIdx = session.completed.size
+                    store.addHistory(JSONObject().apply {
+                        put("id", "$sid-$fileId")
+                        put("direction", "receive")
+                        put("peerAlias", session.peer.optString("alias"))
+                        put("peerAvatar", session.peer.optString("avatar", "boy_01.png"))
+                        put("peerIp", session.peer.optString("ip"))
+                        put("fileNames", JSONArray().put(fileName))
+                        put("totalBytes", if (totalSize > 0) totalSize else fileState.maxWrittenEnd)
+                        put("status", "done")
+                        put("timestamp", System.currentTimeMillis())
+                        put("savedPath", "$relFolder/$fileName")
+                        put("savedFolder", relFolder)
+                        if (savedUri != null) put("savedUri", savedUri)
+                        put("category", category)
+                        put("fileType", mime)
+                        if (session.files.size > 1) put("batchLabel", "$batchIdx of ${session.files.size}")
+                        if (store.saveTextToHistory && preview != null) put("textPreview", preview)
+                    })
+                }
             }
+
+            val now = System.currentTimeMillis()
+            val allDone = synchronized(session.completed) { session.completed.size == session.files.size }
             activeTransfer?.put("transferredBytes", session.bytesReceived)
-            if (session.completed.size == session.files.size) {
+            if (allDone) {
                 activeTransfer?.put("status", "done")
+                cleanupSessionParts(session)
                 incomingSessions.remove(sid)
+                onStateChanged()
+            } else if (shouldPublish || now - session.lastUiPushMs >= PROGRESS_THROTTLE_MS) {
+                session.lastUiPushMs = now
+                onStateChanged()
             }
-            onStateChanged()
             sendText(output, 200, "OK", "text/plain")
         } catch (ex: Exception) {
-            activeTransfer?.put("status", "error")
-            activeTransfer?.put("error", ex.message ?: "Upload failed")
+            try { if (fileState.partFile.exists()) fileState.partFile.delete() } catch (_: Exception) {}
+            activeTransfer?.put("status", if (session.cancelled) "cancelled" else "error")
+            if (!session.cancelled) activeTransfer?.put("error", ex.message ?: "Upload failed")
             onStateChanged()
-            sendText(output, 500, ex.message ?: "Error", "text/plain")
+            sendText(output, if (session.cancelled) 499 else 500, ex.message ?: "Error", "text/plain")
         }
     }
 
-    private fun resolveReceiveFolder(mime: String): String =
-        if (store.smartAutoSort) {
-            when {
-                mime.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/Parachute"
-                mime.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/Parachute"
-                mime == "application/pdf" || mime.startsWith("text/") -> "${Environment.DIRECTORY_DOCUMENTS}/Parachute"
-                else -> "${Environment.DIRECTORY_DOWNLOADS}/Parachute"
+    private fun resolveSortCategory(fileName: String, mime: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "exe", "msi", "msix", "apk", "apks", "xapk", "ipa", "dmg", "pkg", "deb" -> "Programs"
+            "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "iso" -> "Compressed"
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "rtf", "csv", "tsv", "epub", "url", "webloc", "html", "htm" -> "Documents"
+            "mp3", "flac", "wav", "aac", "m4a", "opus", "wma", "ogg", "amr" -> "Music"
+            "mp4", "mov", "mkv", "avi", "webm", "m4v", "flv", "wmv", "3gp" -> "Video"
+            "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "avif", "tiff", "tif", "svg", "dng" -> "Pictures"
+            else -> when {
+                mime.startsWith("image/") -> "Pictures"
+                mime.startsWith("video/") -> "Video"
+                mime.startsWith("audio/") -> "Music"
+                mime == "application/pdf" || mime.startsWith("text/") -> "Documents"
+                mime == "application/vnd.android.package-archive" -> "Programs"
+                else -> "Others"
             }
-        } else {
-            "${Environment.DIRECTORY_DOWNLOADS}/Parachute"
         }
+    }
 
-    private fun openDownloadOutput(fileName: String, mime: String): OutputStream {
-        val targetRel = resolveReceiveFolder(mime)
+    private fun resolveReceiveFolder(fileName: String, mime: String): String {
+        if (!store.smartAutoSort) return "${Environment.DIRECTORY_DOWNLOADS}/Parachute"
+        return when (resolveSortCategory(fileName, mime)) {
+            "Pictures" -> "${Environment.DIRECTORY_PICTURES}/Parachute"
+            "Video" -> "${Environment.DIRECTORY_MOVIES}/Parachute"
+            "Music" -> "${Environment.DIRECTORY_MUSIC}/Parachute"
+            "Documents" -> "${Environment.DIRECTORY_DOCUMENTS}/Parachute"
+            "Programs" -> "${Environment.DIRECTORY_DOWNLOADS}/Parachute/Programs"
+            "Compressed" -> "${Environment.DIRECTORY_DOWNLOADS}/Parachute/Compressed"
+            else -> "${Environment.DIRECTORY_DOWNLOADS}/Parachute"
+        }
+    }
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, targetRel)
-            }
+    /**
+     * Publishes a completed staged .part file into MediaStore ONCE using IS_PENDING = 1 -> 0
+     * so APKs, videos, and large files always arrive as ONE intact, unsplit file.
+     */
+    private fun publishStagedFile(
+        partFile: File,
+        fileName: String,
+        mime: String,
+        targetRel: String,
+        lastModifiedMs: Long,
+    ): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
             val collection = when {
                 targetRel.startsWith(Environment.DIRECTORY_PICTURES) -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 targetRel.startsWith(Environment.DIRECTORY_MOVIES) -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                targetRel.startsWith(Environment.DIRECTORY_MUSIC) -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                 else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
             }
-            val uri = context.contentResolver.insert(collection, values)
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, targetRel)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                if (lastModifiedMs > 315_532_800_000L && lastModifiedMs < System.currentTimeMillis() + 172_800_000L) {
+                    put(MediaStore.MediaColumns.DATE_MODIFIED, lastModifiedMs / 1000L)
+                }
+            }
+            val uri = resolver.insert(collection, values)
                 ?: throw IllegalStateException("Could not create destination file")
-            context.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException("Could not open destination stream")
+            try {
+                resolver.openOutputStream(uri)?.use { os ->
+                    FileInputStream(partFile).use { fis ->
+                        val buf = ByteArray(IO_BUFFER_BYTES)
+                        while (true) {
+                            val n = fis.read(buf)
+                            if (n <= 0) break
+                            os.write(buf, 0, n)
+                        }
+                        os.flush()
+                    }
+                } ?: throw IllegalStateException("Could not open destination stream")
+
+                val doneValues = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(uri, doneValues, null, null)
+                return uri.toString()
+            } catch (ex: Exception) {
+                try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                throw ex
+            }
         } else {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Parachute")
-            dir.mkdirs()
-            FileOutputStream(File(dir, fileName))
+            val baseDir = when {
+                targetRel.startsWith(Environment.DIRECTORY_PICTURES) -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                targetRel.startsWith(Environment.DIRECTORY_MOVIES) -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                targetRel.startsWith(Environment.DIRECTORY_MUSIC) -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+                targetRel.startsWith(Environment.DIRECTORY_DOCUMENTS) -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+                else -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            }
+            val sub = targetRel.substringAfter('/', "Parachute")
+            val dir = File(baseDir, sub).apply { mkdirs() }
+            val dest = uniqueLegacyFile(dir, fileName)
+            FileInputStream(partFile).use { fis ->
+                FileOutputStream(dest).use { fos ->
+                    val buf = ByteArray(IO_BUFFER_BYTES)
+                    while (true) {
+                        val n = fis.read(buf)
+                        if (n <= 0) break
+                        fos.write(buf, 0, n)
+                    }
+                    fos.flush()
+                }
+            }
+            if (lastModifiedMs > 315_532_800_000L && lastModifiedMs < System.currentTimeMillis() + 172_800_000L) {
+                try { dest.setLastModified(lastModifiedMs) } catch (_: Exception) {}
+            }
+            return Uri.fromFile(dest).toString()
         }
+    }
+
+    private fun uniqueLegacyFile(dir: File, fileName: String): File {
+        val candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        for (i in 1..9999) {
+            val next = File(dir, "$base ($i)$ext")
+            if (!next.exists()) return next
+        }
+        return File(dir, "$base-${UUID.randomUUID().toString().take(8)}$ext")
     }
 
     private fun handlePrepareDownload(query: Map<String, String>, output: OutputStream) {
@@ -746,15 +1021,21 @@ class ParachuteEngine(
                             os.write(b); sentTotal += b.size
                         } else if (item.uri != null) {
                             context.contentResolver.openInputStream(item.uri)?.use { ins ->
-                                val buf = ByteArray(65536)
+                                val buf = ByteArray(IO_BUFFER_BYTES)
+                                var lastPush = 0L
                                 while (true) {
                                     while (paused && !sendCancelled) Thread.sleep(200)
                                     if (sendCancelled) throw IllegalStateException("Cancelled")
                                     val n = ins.read(buf); if (n <= 0) break
                                     os.write(buf, 0, n); sentTotal += n
-                                    val el = maxOf(0.05, (System.currentTimeMillis() - started) / 1000.0)
+                                    val now = System.currentTimeMillis()
+                                    val el = maxOf(0.05, (now - started) / 1000.0)
                                     activeTransfer?.put("transferredBytes", sentTotal)
                                     activeTransfer?.put("speedBytesPerSec", sentTotal / el)
+                                    if (now - lastPush >= PROGRESS_THROTTLE_MS) {
+                                        lastPush = now
+                                        onStateChanged()
+                                    }
                                 }
                             }
                         }
@@ -794,7 +1075,11 @@ class ParachuteEngine(
 
     fun cancelTransfer(sessionId: String) {
         sendCancelled = true; paused = false
-        incomingSessions.remove(sessionId)?.let { it.cancelled = true; it.decision.complete(false) }
+        incomingSessions.remove(sessionId)?.let {
+            it.cancelled = true
+            it.decision.complete(false)
+            cleanupSessionParts(it)
+        }
         activeTransfer?.put("status", "cancelled")
         onStateChanged()
     }
@@ -901,7 +1186,7 @@ class ParachuteEngine(
         }
 
         return JSONObject().apply {
-            put("version", "1.0.1"); put("platform", "android"); put("portableMode", false)
+            put("version", appVersion); put("platform", "android"); put("portableMode", false)
             put("localIp", ip); put("allIps", JSONArray().put(ip)); put("fingerprint", fingerprint)
             put("serverRunning", serverSocket != null && serverError == null)
             if (serverError != null) put("serverError", serverError)
@@ -919,7 +1204,7 @@ class ParachuteEngine(
                 put("hotspotDetected", hotspot)
                 put("modeLabel", if (hotspot) "Direct Hotspot" else "Local Wi-Fi")
                 put("localIp", ip)
-                put("hint", if (hotspot) "Router-free hotspot active." else "No router? Turn on phone Hotspot and connect your PC.")
+                put("hint", if (hotspot) "Direct hotspot link active." else "No Wi-Fi router? Turn on Mobile Hotspot and connect your PC to it.")
             })
         }
     }

@@ -4,102 +4,111 @@
 
 <h3 align="center">
   <strong>CODE &amp; CHAOS</strong> | <code>we build stuff.</code><br />
-  Private, fast local-network file, photo, clipboard, and rotating QR sharing for Windows and Android.
+  Move photos, videos, APKs, folders, and copied text between your Windows PC and Android phone with zero cables, zero accounts, and zero internet uploads.
 </h3>
 
 <p align="center">
   <img alt="Studio" src="https://img.shields.io/badge/STUDIO-CODE%20%26%20CHAOS-272321?style=flat-square&labelColor=272321&color=C84435" />
   <img alt="Price" src="https://img.shields.io/badge/PRICE-%240.00%20FOREVER-272321?style=flat-square&labelColor=272321&color=862F29" />
-  <img alt="Privacy" src="https://img.shields.io/badge/TELEMETRY-ZERO-272321?style=flat-square&labelColor=272321&color=C84435" />
+  <img alt="Privacy" src="https://img.shields.io/badge/TRACKING-ZERO-272321?style=flat-square&labelColor=272321&color=C84435" />
   <img alt="Platforms" src="https://img.shields.io/badge/PLATFORMS-WINDOWS%20%7C%20ANDROID-272321?style=flat-square&labelColor=272321&color=862F29" />
-  <img alt="Version" src="https://img.shields.io/badge/VERSION-1.0.1-272321?style=flat-square&labelColor=272321&color=F3E9D8&logoColor=272321" />
+  <img alt="Version" src="https://img.shields.io/badge/VERSION-1.2.0-272321?style=flat-square&labelColor=272321&color=F3E9D8&logoColor=272321" />
 </p>
 
 ```text
 +----------------------------------------------------------------------+
 |  CODE & CHAOS  ::  PARACHUTE  ::  Files, Free to Fly.                |
 |  ------------------------------------------------------------------  |
-|  Status     : Released (v1.0.1)                                      |
-|  Platforms  : Windows x64 (Setup + Portable) | Android (APK)         |
-|  Transport  : Direct LAN HTTPS/HTTP + UDP Multicast (224.0.0.167)    |
-|  Security   : Rotating 60-Second QR Tokens + Chunk SHA-256 Checks    |
-|  Storage    : Local-First Only (Zero Cloud, Zero Account Walls)      |
+|  Version    : 1.2.0                                                  |
+|  Platforms  : Windows PC (Setup + Portable) | Android Phone (APK)    |
+|  Cost       : Free Forever (Zero Ads, Zero Accounts, Zero Cloud)     |
+|  Built By   : Three Developers at CODE & CHAOS                       |
 |  Access     : View-Only Source (All Rights Reserved)                 |
 +----------------------------------------------------------------------+
 ```
 
-## Why Parachute Exists
+## How to Connect Your Devices
 
-Moving photos, screenshots, large videos, or copied text between a Windows PC and an Android phone should feel instant and private. Parachute skips cloud uploads, chat self-messages, accounts, and cables. Everything travels directly between your devices over local Wi-Fi or a direct hotspot link.
+Parachute sends files directly between your devices so nothing ever passes through the internet. Just connect both devices in one of these ways:
 
-## Core Capabilities
+| Setup | Works? | What to do |
+| --- | --- | --- |
+| **Same Wi-Fi** (home, office, hostel) | **Yes (Best & fastest)** | Connect your Windows PC and Android phone to the same Wi-Fi. Both appear automatically inside **Nearby Radar**. |
+| **Mobile Hotspot** (no Wi-Fi around) | **Yes (Works offline)** | Turn on **Mobile Hotspot** on your phone (or PC) and connect the other device to it. Mobile data can stay **OFF**. |
+| **Different Wi-Fi or mobile data only** | **No** | Parachute never uploads files to online servers, so devices on separate networks cannot see each other. |
+| **Public or campus Wi-Fi blocking devices** | **Switch to Hotspot** | Some guest routers hide devices from each other. Turning on your phone's hotspot solves this right away. |
 
-- **Nearby Radar & Custom Avatars**: Choose from 26 built-in boy and girl avatars or upload your own photo in Settings. Your avatar and device name appear live across every nearby Parachute device.
-- **Rotating 60-Second QR Drop**: Built-in offline QR code generator for direct Android-to-PC and PC-to-Android sharing. Every code expires after 60 seconds and rotates automatically for privacy.
-- **Zero-Open OS Integration**:
-  - **Windows**: Right-click any file or folder in File Explorer and pick **Send with Parachute**, plus **Send Latest Screenshot** inside the system tray menu.
-  - **Android**: **Quick Settings Tile** to toggle Parachute on or off from the shade, plus native Share Sheet integration.
-- **Pause, Resume & Direct Hotspot**: Chunked 2 MB verified transfers with SHA-256 chunk integrity and pause/resume controls, plus router-free hotspot detection.
-- **Rich Previews & Smart Auto-Sort**: See thumbnail previews for incoming photos and page counts for PDFs before accepting. Smart Auto-Sort organizes photos into Pictures, videos into Videos, documents into Documents, and other files into Downloads/Parachute.
-- **Shared Clipboard Sync & Screenshot Drop**: Send copied text or images directly from the clipboard, toggle automatic clipboard sync with trusted Favorites, or grab your latest screenshot in one tap.
-- **Automatic In-App Updates**: Checks official GitHub Releases automatically, stays silent when up to date, verifies SHA-256 checksums before updating, and preserves all saved settings, avatars, favorites, history, and downloaded files.
+> [!TIP]
+> If a device does not show up right away on the same Wi-Fi, open **QR Drop** and scan the code shown on the other screen, or type the other device's address shown at the top of Parachute.
 
-## Specifications
+## Send Files in 3 Easy Steps
 
-| Property | Detail |
-| --- | --- |
-| User Cost | $0.00 Free Forever (no tiers, no ads, no paywalls) |
-| Telemetry | Zero analytics, zero tracking endpoints, zero background beacons |
-| Account Requirement | None |
-| Theme | Clean light canvas with 40% balanced purple gradient wash |
-| Transport | Direct LAN HTTPS/HTTP (`/api/parachute/v2/`) + UDP `224.0.0.167:53317` |
-| Windows Storage | `%LocalAppData%\Parachute` (installed) or `.\Parachute-Data` (portable) |
-| Android Storage | MediaStore folders (`Pictures`, `Movies`, `Documents`, `Downloads/Parachute`) |
-| Maintainers | Independent collective of three developers at CODE & CHAOS |
-| License | CODE & CHAOS Source-Available View-Only License (All Rights Reserved) |
+1. **Open Parachute** on both your Windows PC and Android phone.
+2. **Pick what to send**: add photos, videos, APKs, folders, screenshots, or a text note.
+   - **On Windows**: you can also right-click any file or folder in File Explorer and choose **Send with Parachute**.
+   - **On Android**: you can share straight from any app using your phone's **Share** menu, or add the **Parachute** button to Quick Settings.
+3. **Tap the other device** inside **Nearby Radar** (or scan the **QR Drop** code) and tap **Accept**. Large videos and APKs always arrive as one complete, unchanged file.
 
-## Brand Assets
+## Where Your Files Are Saved
 
-<p align="center">
-  <img src="assets/brand/parachute-symbol.png" alt="Parachute Symbol" width="108" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="assets/brand/parachute-wordmark.png" alt="Parachute Wordmark" width="320" />
-</p>
+When **Smart Auto-Sort** is turned on (default), Parachute puts each file right where you expect to find it:
+
+- **Photos** -> `Pictures/Parachute`
+- **Videos** -> `Videos/Parachute` (Windows) or `Movies/Parachute` (Android)
+- **Music** -> `Music/Parachute`
+- **Documents & notes** -> `Documents/Parachute`
+- **Apps & installers (APK, EXE, MSI)** -> `Downloads/Parachute/Programs`
+- **Zip & archive files** -> `Downloads/Parachute/Compressed`
+- **Everything else** -> `Downloads/Parachute`
+
+You can open any received file or its folder straight from the **History** screen.
+
+## Quick Features You Will Love
+
+- **Custom Name & Avatar**: Pick from 26 built-in boy and girl avatars or upload your own photo so your devices show your face and name.
+- **Branded 60-Second QR Drop**: Displays the Parachute logo inside a clean QR code that refreshes automatically every 60 seconds for privacy.
+- **Pause, Resume & Full-File Safety**: Large transfers stay intact from start to finish and check free storage before saving so transfers never cut off halfway.
+- **One-Tap Screenshot & Clipboard Sharing**: Grab your latest screenshot or copied text/images in one tap.
+- **Keep Original Dates**: Received photos and files keep their original dates instead of all showing as today.
+- **Built-In Updates**: Parachute checks for newer versions automatically, keeps all your saved files and settings untouched, and only shows a banner when a new version is ready.
+
+## Quick Tips
+
+- **Shared or public Wi-Fi**: Turn on **Require PIN Code** inside **Settings** so nobody can send you files without your code.
+- **Your own laptop and phone**: Turn on **Quick Save** (set to Favorites Only) so transfers save instantly without tapping Accept every time.
+- **Slow device detection**: If you run a VPN on your PC, pause it briefly so Nearby Radar can spot your phone faster.
+- **First-run guide**: Parachute shows a short welcome guide the very first time you open it. You can reopen it anytime under **Settings -> How to Connect**.
 
 ## Official Downloads
 
-Download official verified binaries from the [Releases page](https://github.com/codeandchaos-studio/Parachute/releases/latest):
+Download verified installers from the [Releases page](https://github.com/codeandchaos-studio/Parachute/releases/latest):
 
-| Platform | Package | Filename Pattern | Notes |
+| Platform | Package | Filename | Notes |
 | --- | --- | --- | --- |
-| Windows x64 | Setup Installer | `Parachute-Setup-[version].exe` | Branded purple installer with Desktop, Start Menu, Explorer menu, boot start, and Uninstaller |
-| Windows x64 | Portable Binary | `Parachute-Portable-[version].exe` | Single standalone file, runs from any folder or USB drive |
-| Android | Release APK | `Parachute-[version].apk` | Optimized signed release APK with Quick Settings Tile and Share menu |
-| Verification | Checksums | `SHA256SUMS.txt` | SHA-256 digest for every official release binary |
+| Windows | Setup Installer | `Parachute-Setup-1.2.0.exe` | Full installer with Desktop shortcut, Start Menu, right-click menu, and clean Uninstaller |
+| Windows | Portable | `Parachute-Portable-1.2.0.exe` | Runs straight from any folder or USB drive with zero install |
+| Android | App APK | `Parachute-1.2.0.apk` | Signed Android app with Share menu and Quick Settings tile |
+| Checksums | Verification | `SHA256SUMS.txt` | Official file checksums for every release |
 
-> [!TIP]
-> Cross-platform builds for macOS (`.dmg`) and Linux (`.AppImage`) are planned under active engineering.
-
-## Security & Privacy
+## Privacy & Safety
 
 > [!IMPORTANT]
-> Parachute runs entirely on your local network with zero cloud servers, zero accounts, zero analytics, and zero behavioral tracking.
+> Parachute is 100% free forever with zero accounts, zero ads, zero tracking, and zero cloud storage.
 
-- **Device Certificates**: Each install creates its own local RSA-2048 X.509 certificate and displays a SHA-256 device fingerprint under Device Identity.
-- **Rotating QR Tokens**: QR Drop tokens expire automatically every 60 seconds and return `410 Gone` once expired.
-- **Optional PIN Gate**: Enable **Require PIN Code** in Settings on shared office, campus, or public Wi-Fi networks.
-- **Integrity Verification**: File transfers verify 2 MB chunks with SHA-256 digests, and every release download is verified against `SHA256SUMS.txt`.
-- **Update Privacy**: In-app update checks send zero personal or device data and can be disabled anytime in Settings.
+- Every file moves directly between your own devices over your local Wi-Fi or hotspot.
+- Your QR Drop code expires every 60 seconds so old codes cannot be reused.
+- Turning on **Encrypted Transfers** protects every file across shared networks.
+- Turning on **Require PIN Code** stops unwanted incoming transfers on public Wi-Fi.
 
-See [`docs/SECURITY.md`](docs/SECURITY.md) and [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) for complete documentation.
+See [`docs/SECURITY.md`](docs/SECURITY.md) for security details.
 
 ## License
 
 Copyright (c) 2026 CODE & CHAOS. All Rights Reserved.
 
 > [!CAUTION]
-> This repository is published strictly under the **CODE & CHAOS Source-Available View-Only License** for architectural inspection, security verification, and audit purposes only.
+> This repository is published strictly under the **CODE & CHAOS Source-Available View-Only License** for inspection and security verification only.
 
-Unauthorized cloning, copying, forking, mirroring, scraping, pull requests, modification, redistribution, commercial use, relicensing, or reverse engineering of compiled binaries is strictly prohibited. All repository rights are reserved exclusively to CODE & CHAOS.
+Unauthorized cloning, copying, forking, mirroring, scraping, pull requests, modification, redistribution, commercial use, relicensing, or reverse engineering is strictly prohibited. All rights are reserved exclusively to CODE & CHAOS.
 
 See [`LICENSE`](LICENSE) for full terms.

@@ -68,6 +68,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean("saveTextToHistory", true)
         set(value) = prefs.edit().putBoolean("saveTextToHistory", value).apply()
 
+    var hasSeenWelcome: Boolean
+        get() = prefs.getBoolean("hasSeenWelcome", false)
+        set(value) = prefs.edit().putBoolean("hasSeenWelcome", value).apply()
+
     var downloadFolder: String
         get() = "Downloads/Parachute"
         set(_) {}
@@ -119,6 +123,7 @@ class SettingsStore(context: Context) {
         put("autoCheckUpdates", autoCheckUpdates)
         put("webShareEnabled", webShareEnabled)
         put("saveTextToHistory", saveTextToHistory)
+        put("hasSeenWelcome", hasSeenWelcome)
     }
 
     private fun generateAlias(): String {

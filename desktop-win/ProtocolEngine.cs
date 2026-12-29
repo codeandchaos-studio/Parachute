@@ -23,6 +23,8 @@ namespace Parachute.Win;
 public sealed class ProtocolEngine : IAsyncDisposable
 {
     private const int ChunkBytes = 2 * 1024 * 1024; // 2 MB verified chunks for pause/resume
+    private const int StreamBufferBytes = 256 * 1024; // 256 KB streaming buffer for large files
+    private const long FreeSpaceReserveBytes = 64L * 1024 * 1024; // 64 MB safety reserve
 
     private sealed class IncomingSession
     {
@@ -30,9 +32,13 @@ public sealed class ProtocolEngine : IAsyncDisposable
         public PeerDevice Peer { get; init; } = new();
         public Dictionary<string, StagedItem> Files { get; init; } = new();
         public Dictionary<string, string> Tokens { get; init; } = new();
+        public ConcurrentDictionary<string, string> PartPaths { get; } = new();
+        public ConcurrentDictionary<string, long> FileMaxEnd { get; } = new();
+        public ConcurrentDictionary<string, object> FileLocks { get; } = new();
         public TaskCompletionSource<(bool Accepted, string? Error)> Decision { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public HashSet<string> CompletedFiles { get; } = new();
         public long BytesReceived;
+        public long LastProgressMs;
         public long TotalBytes;
         public bool Cancelled;
         public string? Pin;
@@ -295,6 +301,7 @@ public sealed class ProtocolEngine : IAsyncDisposable
                 var preview = f["preview"]?.GetValue<string>();
                 var thumb = f["thumbDataUrl"]?.GetValue<string>();
                 var pages = f["pageCount"]?.GetValue<int>();
+                var lastModMs = f["lastModifiedMs"]?.GetValue<long>();
                 var isText = preview != null || (mime.StartsWith("text/", StringComparison.OrdinalIgnoreCase) && size < 262144);
                 files[id] = new StagedItem
                 {
@@ -306,9 +313,15 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     Preview = preview,
                     ThumbDataUrl = thumb,
                     PageCount = pages,
+                    LastModifiedMs = lastModMs,
                 };
                 tokens[id] = Guid.NewGuid().ToString();
                 totalSize += size;
+            }
+
+            if (!HasFreeSpaceForTransfer(_store.Settings.DownloadFolder, totalSize))
+            {
+                return Results.Json(new { message = "Not enough free disk space to save these files." }, statusCode: StatusCodes.Status507InsufficientStorage);
             }
 
             var sessionId = Guid.NewGuid().ToString();
@@ -428,10 +441,20 @@ public sealed class ProtocolEngine : IAsyncDisposable
             return Results.NotFound();
         if (session.Cancelled) return Results.StatusCode(499);
 
+        if (offset < 0) return Results.BadRequest();
+        if (item.Size > 0 && ctx.Request.ContentLength is long cl && offset + cl > item.Size)
+            return Results.BadRequest();
+
         var destFolder = _store.ResolveReceiveFolder(item.FileName);
-        var targetPath = Path.Combine(destFolder, item.FileName);
-        if (offset == 0) targetPath = GetUniquePath(destFolder, item.FileName);
-        var partPath = targetPath + ".part";
+        var partPath = session.PartPaths.GetOrAdd(fileId, _ =>
+        {
+            var safe = Regex.Replace($"{sessionId}-{fileId}", "[^a-zA-Z0-9_-]", "_");
+            var candidate = Path.Combine(destFolder, $".parachute-{safe}.part");
+            return IsPathInsideFolder(candidate, destFolder) ? candidate : Path.Combine(destFolder, $".parachute-{Guid.NewGuid():N}.part");
+        });
+
+        if (!IsPathInsideFolder(partPath, destFolder))
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
 
         var fileProg = _activeTransfer?.Files.FirstOrDefault(f => f.Id == fileId);
         if (fileProg != null) fileProg.Status = "active";
@@ -441,50 +464,79 @@ public sealed class ProtocolEngine : IAsyncDisposable
 
         try
         {
-            using var ms = new MemoryStream();
             if (!string.IsNullOrEmpty(chunkHashHeader))
             {
+                using var ms = new MemoryStream();
                 await ctx.Request.Body.CopyToAsync(ms, ctx.RequestAborted);
                 var bytes = ms.ToArray();
+                if (item.Size > 0 && offset + bytes.Length > item.Size)
+                    return Results.BadRequest();
+
                 var actualHash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (!string.Equals(actualHash, chunkHashHeader, StringComparison.OrdinalIgnoreCase))
                 {
                     return Results.StatusCode(StatusCodes.Status422UnprocessableEntity);
                 }
-                ms.Position = 0;
-                await using var fs = new FileStream(partPath, offset == 0 ? FileMode.Create : FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+                await using var fs = new FileStream(partPath, offset == 0 ? FileMode.Create : FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, StreamBufferBytes, true);
                 fs.Seek(offset, SeekOrigin.Begin);
                 await fs.WriteAsync(bytes, ctx.RequestAborted);
                 chunkWritten = bytes.Length;
-                session.BytesReceived += chunkWritten;
                 if (fileProg != null)
                 {
-                    fileProg.Transferred = offset + chunkWritten;
+                    fileProg.Transferred = Math.Max(fileProg.Transferred, offset + chunkWritten);
                     fileProg.VerifiedChunks++;
                 }
             }
             else
             {
-                await using var fs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-                var buf = new byte[81920];
+                await using var fs = new FileStream(partPath, offset == 0 ? FileMode.Create : FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, StreamBufferBytes, true);
+                fs.Seek(offset, SeekOrigin.Begin);
+                var buf = new byte[StreamBufferBytes];
                 int read;
                 while ((read = await ctx.Request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
                 {
-                    if (session.Cancelled) return Results.StatusCode(499);
+                    if (session.Cancelled)
+                    {
+                        TryDeleteFile(partPath);
+                        return Results.StatusCode(499);
+                    }
+                    if (item.Size > 0 && offset + chunkWritten + read > item.Size)
+                    {
+                        TryDeleteFile(partPath);
+                        return Results.BadRequest();
+                    }
                     await fs.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
                     chunkWritten += read;
-                    session.BytesReceived += read;
-                    if (fileProg != null) fileProg.Transferred = chunkWritten;
+                    if (fileProg != null) fileProg.Transferred = offset + chunkWritten;
                 }
             }
 
-            bool isFinalChunk = string.IsNullOrEmpty(chunkHashHeader) || (offset + chunkWritten >= item.Size);
+            // Track contiguous max end offset so chunk retries never double-count progress
+            var newEnd = offset + chunkWritten;
+            var prevEnd = session.FileMaxEnd.GetOrAdd(fileId, 0);
+            if (newEnd > prevEnd)
+            {
+                session.FileMaxEnd[fileId] = newEnd;
+                Interlocked.Add(ref session.BytesReceived, newEnd - prevEnd);
+            }
+
+            bool isFinalChunk = string.IsNullOrEmpty(chunkHashHeader) || (session.FileMaxEnd.GetValueOrDefault(fileId) >= item.Size);
             if (isFinalChunk)
             {
-                if (!string.IsNullOrEmpty(chunkHashHeader) && File.Exists(partPath))
+                var targetPath = GetUniquePath(destFolder, item.FileName);
+                if (!IsPathInsideFolder(targetPath, destFolder))
                 {
-                    targetPath = GetUniquePath(destFolder, item.FileName);
+                    TryDeleteFile(partPath);
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                }
+                if (File.Exists(partPath))
+                {
                     File.Move(partPath, targetPath);
+                    session.PartPaths.TryRemove(fileId, out _);
+                }
+                if (item.LastModifiedMs is long modMs && modMs > 315_532_800_000L && modMs < DateTimeOffset.UtcNow.AddDays(2).ToUnixTimeMilliseconds())
+                {
+                    try { File.SetLastWriteTimeUtc(targetPath, DateTimeOffset.FromUnixTimeMilliseconds(modMs).UtcDateTime); } catch { }
                 }
 
                 if (fileProg != null)
@@ -492,7 +544,12 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     fileProg.Transferred = item.Size;
                     fileProg.Status = "done";
                 }
-                session.CompletedFiles.Add(fileId);
+                int itemIndex;
+                lock (session.CompletedFiles)
+                {
+                    session.CompletedFiles.Add(fileId);
+                    itemIndex = session.CompletedFiles.Count;
+                }
 
                 string? textPreview = item.Preview;
                 if (item.IsText && string.IsNullOrEmpty(textPreview) && item.Size < 65536 && File.Exists(targetPath))
@@ -500,9 +557,8 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     try { textPreview = await File.ReadAllTextAsync(targetPath); } catch { }
                 }
 
-                // Record each received item separately with its exact saved path
+                // Record each received item separately with its exact saved path and sort category
                 var batchTotal = session.Files.Count;
-                var itemIndex = session.CompletedFiles.Count;
                 _store.AddHistory(new HistoryEntry
                 {
                     Id = $"{session.SessionId}-{item.Id}",
@@ -511,38 +567,46 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     PeerAvatar = session.Peer.Avatar,
                     PeerIp = session.Peer.Ip,
                     FileNames = [item.FileName],
-                    TotalBytes = item.Size > 0 ? item.Size : chunkWritten,
+                    TotalBytes = item.Size > 0 ? item.Size : newEnd,
                     Status = "done",
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     SavedPath = targetPath,
                     SavedFolder = destFolder,
+                    Category = _store.ResolveSortCategory(item.FileName),
                     FileType = item.FileType,
                     BatchLabel = batchTotal > 1 ? $"{itemIndex} of {batchTotal}" : null,
                     TextPreview = _store.Settings.SaveTextToHistory ? textPreview : null,
                 });
 
-                if (session.CompletedFiles.Count == session.Files.Count)
+                if (itemIndex == session.Files.Count)
                 {
                     if (_activeTransfer != null)
                     {
-                        _activeTransfer.TransferredBytes = session.BytesReceived;
+                        _activeTransfer.TransferredBytes = Interlocked.Read(ref session.BytesReceived);
                         _activeTransfer.Status = "done";
                     }
                     _incomingSessions.TryRemove(sessionId, out _);
                     Notify?.Invoke($"Saved {session.Files.Count} item(s) from {session.Peer.Alias}");
                 }
+                RaiseChanged();
             }
             else if (_activeTransfer != null)
             {
-                _activeTransfer.TransferredBytes = session.BytesReceived;
+                _activeTransfer.TransferredBytes = Interlocked.Read(ref session.BytesReceived);
                 _activeTransfer.SpeedBytesPerSec = sw.Elapsed.TotalSeconds > 0 ? chunkWritten / sw.Elapsed.TotalSeconds : 0;
+                var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (nowMs - Interlocked.Read(ref session.LastProgressMs) >= 150)
+                {
+                    Interlocked.Exchange(ref session.LastProgressMs, nowMs);
+                    RaiseChanged();
+                }
             }
 
-            RaiseChanged();
             return Results.Ok();
         }
         catch (Exception ex)
         {
+            TryDeleteFile(partPath);
             if (fileProg != null) { fileProg.Status = "failed"; fileProg.Error = ex.Message; }
             if (_activeTransfer != null) { _activeTransfer.Status = "error"; _activeTransfer.Error = ex.Message; }
             RaiseChanged();
@@ -553,13 +617,14 @@ public sealed class ProtocolEngine : IAsyncDisposable
     private IResult HandleCancelAsync(HttpContext ctx)
     {
         var sessionId = ctx.Request.Query["sessionId"].ToString();
-        if (_incomingSessions.TryGetValue(sessionId, out var session))
+        if (_incomingSessions.TryRemove(sessionId, out var session))
         {
             session.Cancelled = true;
             session.Decision.TrySetResult((false, "cancel"));
+            foreach (var p in session.PartPaths.Values) TryDeleteFile(p);
+            session.PartPaths.Clear();
             if (_activeTransfer != null && _activeTransfer.SessionId == sessionId)
                 _activeTransfer.Status = "cancelled";
-            _incomingSessions.TryRemove(sessionId, out _);
             RaiseChanged();
         }
         return Results.Ok();
@@ -656,10 +721,26 @@ public sealed class ProtocolEngine : IAsyncDisposable
     {
         try
         {
+            var groupAddr = IPAddress.Parse(_store.Settings.MulticastAddress);
             var udp = new UdpClient();
             udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             udp.Client.Bind(new IPEndPoint(IPAddress.Any, _store.Settings.Port));
-            udp.JoinMulticastGroup(IPAddress.Parse(_store.Settings.MulticastAddress));
+
+            var joinedAny = false;
+            foreach (var ipStr in GetAllLocalIps())
+            {
+                if (!IPAddress.TryParse(ipStr, out var localAddr) || IPAddress.IsLoopback(localAddr)) continue;
+                try
+                {
+                    udp.JoinMulticastGroup(groupAddr, localAddr);
+                    joinedAny = true;
+                }
+                catch { }
+            }
+            if (!joinedAny)
+            {
+                try { udp.JoinMulticastGroup(groupAddr); } catch { }
+            }
             _udp = udp;
 
             _ = Task.Run(async () =>
@@ -701,10 +782,37 @@ public sealed class ProtocolEngine : IAsyncDisposable
         {
             var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(BuildRegisterPayload(true)));
             var group = new IPEndPoint(IPAddress.Parse(_store.Settings.MulticastAddress), _store.Settings.Port);
-            using var sender = new UdpClient();
+            var localIps = GetAllLocalIps()
+                .Select(s => IPAddress.TryParse(s, out var a) ? a : null)
+                .Where(a => a != null && !IPAddress.IsLoopback(a))
+                .Cast<IPAddress>()
+                .ToList();
+
             for (int i = 0; i < bursts; i++)
             {
-                try { await sender.SendAsync(payload, payload.Length, group); } catch { }
+                if (localIps.Count == 0)
+                {
+                    try
+                    {
+                        using var sender = new UdpClient();
+                        await sender.SendAsync(payload, payload.Length, group);
+                    }
+                    catch { }
+                }
+                else
+                {
+                    // Send on every active physical IPv4 interface so WSL/Docker/VPN adapters never block Radar discovery
+                    foreach (var ip in localIps)
+                    {
+                        try
+                        {
+                            using var sender = new UdpClient(new IPEndPoint(ip, 0));
+                            sender.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 4);
+                            await sender.SendAsync(payload, payload.Length, group);
+                        }
+                        catch { }
+                    }
+                }
                 if (i + 1 < bursts) await Task.Delay(70);
             }
         }
@@ -913,6 +1021,7 @@ public sealed class ProtocolEngine : IAsyncDisposable
                     preview = item.IsText ? item.Preview : null,
                     thumbDataUrl = item.ThumbDataUrl,
                     pageCount = item.PageCount,
+                    lastModifiedMs = item.LastModifiedMs,
                 };
             }
 
@@ -1075,10 +1184,12 @@ public sealed class ProtocolEngine : IAsyncDisposable
     {
         _paused = false;
         _sendCts?.Cancel();
-        if (_incomingSessions.TryGetValue(sessionId, out var session))
+        if (_incomingSessions.TryRemove(sessionId, out var session))
         {
             session.Cancelled = true;
             session.Decision.TrySetResult((false, "cancel"));
+            foreach (var p in session.PartPaths.Values) TryDeleteFile(p);
+            session.PartPaths.Clear();
         }
         if (_activeTransfer != null) _activeTransfer.Status = "cancelled";
         RaiseChanged();
@@ -1124,6 +1235,7 @@ public sealed class ProtocolEngine : IAsyncDisposable
             IsText = false,
             ThumbDataUrl = mime.StartsWith("image/") ? BuildThumbnailDataUrl(fi.FullName) : null,
             PageCount = mime == "application/pdf" ? CountPdfPages(fi.FullName) : null,
+            LastModifiedMs = new DateTimeOffset(fi.LastWriteTimeUtc).ToUnixTimeMilliseconds(),
             LocalPath = fi.FullName,
         });
     }
@@ -1356,6 +1468,35 @@ public sealed class ProtocolEngine : IAsyncDisposable
             return matches.Count > 0 ? matches.Count : null;
         }
         catch { return null; }
+    }
+
+    private static bool HasFreeSpaceForTransfer(string folder, long neededBytes)
+    {
+        if (neededBytes <= 0) return true;
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(folder));
+            if (string.IsNullOrEmpty(root)) return true;
+            var di = new DriveInfo(root);
+            return di.IsReady && di.AvailableFreeSpace >= neededBytes + FreeSpaceReserveBytes;
+        }
+        catch { return true; }
+    }
+
+    private static bool IsPathInsideFolder(string candidatePath, string folderPath)
+    {
+        try
+        {
+            var fullFolder = Path.GetFullPath(folderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var fullCandidate = Path.GetFullPath(candidatePath);
+            return fullCandidate.StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     private static string SanitizeFileName(string name)

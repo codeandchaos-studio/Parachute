@@ -11,6 +11,7 @@ import { HistoryPanel } from './components/HistoryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TransferModal } from './components/TransferModal';
 import { UpdateModal } from './components/UpdateModal';
+import { WelcomeModal } from './components/WelcomeModal';
 import {
   IconCopy,
   IconHistory,
@@ -37,6 +38,7 @@ export function App() {
   const [data, setData] = useState<AppSnapshot | null>(null);
   const [tab, setTab] = useState<NavTab>('radar');
   const [toast, setToast] = useState<string | null>(null);
+  const [showWelcomeManual, setShowWelcomeManual] = useState(false);
 
   useEffect(() => {
     return subscribeState((snapshot) => setData(snapshot));
@@ -174,7 +176,13 @@ export function App() {
             <FavoritesPanel data={data} onNotify={notify} onGoSend={() => setTab('send')} />
           )}
           {tab === 'history' && <HistoryPanel data={data} onNotify={notify} />}
-          {tab === 'settings' && <SettingsPanel data={data} onNotify={notify} />}
+          {tab === 'settings' && (
+            <SettingsPanel
+              data={data}
+              onNotify={notify}
+              onOpenGuide={() => setShowWelcomeManual(true)}
+            />
+          )}
         </main>
       </div>
 
@@ -194,6 +202,17 @@ export function App() {
       {data.activeTransfer && <TransferModal transfer={data.activeTransfer} />}
       {data.updateState?.showPopup && data.updateState.available && (
         <UpdateModal update={data.updateState} currentVersion={data.version} />
+      )}
+      {(showWelcomeManual || data.settings.hasSeenWelcome === false) && (
+        <WelcomeModal
+          platform={data.platform}
+          onFinish={() => {
+            setShowWelcomeManual(false);
+            if (data.settings.hasSeenWelcome === false) {
+              bridge.updateSettings({ hasSeenWelcome: true });
+            }
+          }}
+        />
       )}
       {toast && <div className="toast">{toast}</div>}
     </div>

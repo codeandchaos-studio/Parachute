@@ -47,8 +47,8 @@ jobs:
         with:
           name: parachute-windows
           path: |
-            release/Parachute-Setup-*.exe
-            release/Parachute-Portable-*.exe
+            release/windows/Parachute-Setup-*.exe
+            release/windows/Parachute-Portable-*.exe
 
   build-android:
     name: Build Android Release APK
@@ -109,14 +109,14 @@ jobs:
       - name: Rename release APK
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          mkdir -p release
-          cp android/app/build/outputs/apk/release/app-release.apk "release/Parachute-${VERSION}.apk"
+          mkdir -p release/android
+          cp android/app/build/outputs/apk/release/app-release.apk "release/android/Parachute-${VERSION}.apk"
 
       - name: Upload Android binary
         uses: actions/upload-artifact@v4
         with:
           name: parachute-android
-          path: release/Parachute-*.apk
+          path: release/android/Parachute-*.apk
 
   publish-release:
     name: Publish GitHub Release
@@ -130,17 +130,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: parachute-windows
-          path: release
+          path: release-staging
 
       - name: Download Android binary
         uses: actions/download-artifact@v4
         with:
           name: parachute-android
-          path: release
+          path: release-staging
 
-      - name: Compute SHA-256 checksums
-        working-directory: release
-        run: sha256sum Parachute-* > SHA256SUMS.txt
+      - name: Stage release files and compute SHA-256 checksums
+        run: |
+          mkdir -p release
+          find release-staging -type f \( -name 'Parachute-*.exe' -o -name 'Parachute-*.apk' \) -exec cp {} release/ \;
+          cd release
+          sha256sum Parachute-* > SHA256SUMS.txt
 
       - name: Build plain-language release notes
         id: notes

@@ -77,6 +77,21 @@ public sealed class SettingsStore
         SaveHistory();
     }
 
+    public string ResolveSortCategory(string fileName)
+    {
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        return ext switch
+        {
+            ".exe" or ".msi" or ".msix" or ".apk" or ".apks" or ".xapk" or ".ipa" or ".dmg" or ".pkg" or ".deb" => "Programs",
+            ".zip" or ".rar" or ".7z" or ".tar" or ".gz" or ".bz2" or ".xz" or ".tgz" or ".iso" => "Compressed",
+            ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" or ".txt" or ".md" or ".rtf" or ".csv" or ".tsv" or ".epub" or ".url" or ".webloc" or ".html" or ".htm" => "Documents",
+            ".mp3" or ".flac" or ".wav" or ".aac" or ".m4a" or ".opus" or ".wma" or ".ogg" or ".amr" => "Music",
+            ".mp4" or ".mov" or ".mkv" or ".avi" or ".webm" or ".m4v" or ".flv" or ".wmv" or ".3gp" => "Video",
+            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".heic" or ".heif" or ".avif" or ".tiff" or ".tif" or ".svg" or ".dng" => "Pictures",
+            _ => "Others",
+        };
+    }
+
     public string ResolveReceiveFolder(string fileName)
     {
         if (!Settings.SmartAutoSort)
@@ -85,15 +100,15 @@ public sealed class SettingsStore
             return Settings.DownloadFolder;
         }
 
-        var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        string target = ext switch
+        var category = ResolveSortCategory(fileName);
+        string target = category switch
         {
-            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".heic" =>
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Parachute"),
-            ".mp4" or ".mov" or ".mkv" or ".avi" or ".webm" =>
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Parachute"),
-            ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" or ".txt" or ".md" or ".csv" =>
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Parachute"),
+            "Pictures" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Parachute"),
+            "Video" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Parachute"),
+            "Music" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "Parachute"),
+            "Documents" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Parachute"),
+            "Programs" => Path.Combine(Settings.DownloadFolder, "Programs"),
+            "Compressed" => Path.Combine(Settings.DownloadFolder, "Compressed"),
             _ => Settings.DownloadFolder,
         };
         try

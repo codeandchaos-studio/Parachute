@@ -30,6 +30,7 @@ export interface StagedItem {
   preview?: string;
   thumbDataUrl?: string; // base64 JPEG/PNG thumbnail for image preview before accept
   pageCount?: number; // PDF page count hint
+  lastModifiedMs?: number;
   localPath?: string;
 }
 
@@ -81,6 +82,8 @@ export interface HistoryEntry {
   timestamp: number;
   savedPath?: string;
   savedFolder?: string;
+  savedUri?: string;
+  category?: string;
   fileType?: string;
   batchLabel?: string; // e.g. "1 of 10"
   textPreview?: string;
@@ -119,6 +122,7 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   webShareEnabled: boolean;
   saveTextToHistory: boolean;
+  hasSeenWelcome?: boolean;
 }
 
 export interface UpdateState {
