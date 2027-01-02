@@ -1,32 +1,47 @@
 CODE & CHAOS Source-Available View-Only License
-Copyright (c) 2026 CODE & CHAOS. All Rights Reserved.
+Copyright (c) 2026-2027 CODE & CHAOS. All Rights Reserved.
 
 1. Scope of Access
-   This source code is published strictly on a view-only basis for architectural
-   inspection, security verification, and audit purposes.
+   This repository and its source code are published strictly on a View-Only
+   Source basis for architectural inspection, personal review, security
+   verification, and audit purposes.
 
 2. Permitted Use
-   You may read and inspect the source files in this repository through its official
-   host, and you may download and run official compiled release binaries provided
-   by CODE & CHAOS for personal or internal use at zero cost.
+   You may read and inspect the source files in this repository directly on
+   its official host for personal or security review. You may also install
+   and run official compiled release binaries obtained from the Official
+   Portal or verified CODE & CHAOS distribution channels for personal or
+   internal use at zero cost.
 
 3. Strict Prohibitions
-   Unless explicitly granted prior written permission by CODE & CHAOS, you may not:
-   - Clone, copy, mirror, scrape, or archive the source repository for redistribution.
-   - Modify, fork, publish derivative works, or re-license any portion of this code.
-   - Sell, rent, lease, sublicense, or commercialize this software or its binaries.
-   - Reverse-engineer, decompile, or disassemble compiled release binaries.
+   Unless explicitly granted prior written permission by CODE & CHAOS, you
+   may not:
+   - Clone, copy, mirror, scrape, or archive the source repository for
+     redistribution or reuse.
+   - Fork, modify, adapt, translate, publish derivative works, or re-license
+     any portion of this source code, interface, or asset set.
+   - Repackage, redistribute, sell, rent, lease, sublicense, or
+     commercialize this software, its source code, or its binaries.
+   - Reverse-engineer, decompile, or disassemble compiled release binaries,
+     except strictly where mandatory local law forbids such restriction.
+   - Submit unsolicited pull requests or reuse CODE & CHAOS trademarks,
+     Parachute logos, or brand artwork.
 
 4. Ownership
-   All source files, visual assets, icons, installers, and documentation in this
-   repository are original works maintained exclusively by CODE & CHAOS.
+   All source files, interface layouts, visual assets, icons, installers,
+   and documentation in this repository are original works maintained
+   exclusively by CODE & CHAOS (an independent collective of three
+   developers). Only verified CODE & CHAOS studio owners hold clone, push,
+   and fork access.
 
 5. No Warranty
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
    FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
    CODE & CHAOS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
    FROM THE SOFTWARE OR ITS USE.
 
-Maintained by CODE & CHAOS (https://codeandchaos.dpdns.org/)
+Official Studio : https://codeandchaos.dpdns.org/
+Official Portal : https://parachute.codeandchaos.dpdns.org/
+Security Contact: codeandchaos.studio@gmail.com
 we build stuff.

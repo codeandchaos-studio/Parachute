@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="46" viewBox="0 0 228 46" role="img" aria-label="Get Parachute on the Official Portal">
+  <defs>
+    <linearGradient id="p-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="226.5" height="44.5" rx="10" fill="#1B1B1B" stroke="#7C3AED" stroke-width="1.5" />
+  <rect x="11" y="9" width="28" height="28" rx="7" fill="url(#p-accent)" />
+  <path d="M17 24c0-5 3.6-8.4 8-8.4s8 3.4 8 8.4c-2.2-1.8-5.1-2.5-8-2.5s-5.8.7-8 2.5z" fill="#FFFFFF" />
+  <path d="M18.5 24l6.5 7.5L31.5 24" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M25 31.5v-8.8" fill="none" stroke="#EDE9FE" stroke-width="1.4" stroke-linecap="round" />
+  <text x="49" y="18.5" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#D4C7EB">DOWNLOAD ON THE</text>
+  <text x="49" y="33.5" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" letter-spacing="-0.2" fill="#FFFFFF">Official Portal</text>
+</svg>

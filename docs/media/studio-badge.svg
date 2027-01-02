@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="CODE and CHAOS Studio Badge">
+  <defs>
+    <linearGradient id="cc-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C84435" />
+      <stop offset="50%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#272321" />
+    </linearGradient>
+    <radialGradient id="cc-bg" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#38322F" />
+      <stop offset="100%" stop-color="#1E1A18" />
+    </radialGradient>
+  </defs>
+  <circle cx="48" cy="48" r="46" fill="url(#cc-ring)" />
+  <circle cx="48" cy="48" r="42" fill="url(#cc-bg)" />
+  <circle cx="48" cy="48" r="37" fill="none" stroke="#F3E9D8" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="3 3" />
+  <text x="48" y="45" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" letter-spacing="1" fill="#F3E9D8">C&amp;C</text>
+  <rect x="26" y="53" width="44" height="2.2" rx="1.1" fill="#C84435" />
+  <text x="48" y="66" text-anchor="middle" font-family="'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="6.8" font-weight="700" letter-spacing="1.2" fill="#E8DCC8">STUDIO</text>
+</svg>
